@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f0e6" />
+    <meta
+      name="description"
+      content="CEFR B1英単語を意味・例文・発音と一緒に覚える無料タイピング教材"
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23ddec82'/%3E%3Ctext x='50' y='66' font-size='44' text-anchor='middle' font-family='monospace' fill='%231b1b19'%3ETB%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <title>TypeBloom B1 — 英単語タイピング</title>
+  </head>
+  <body>
+    <div class="page-noise" aria-hidden="true"></div>
+    <div class="app-shell">
+      <header class="site-header">
+        <a class="brand" href="./" aria-label="TypeBloom B1 ホーム">
+          <span class="brand-mark" aria-hidden="true">TB</span>
+          <span>
+            <strong>TypeBloom</strong>
+            <small>Vocabulary through rhythm</small>
+          </span>
+        </a>
+        <div class="header-actions">
+          <span class="level-badge"><span></span> CEFR B1</span>
+          <button class="text-button" id="reset-progress" type="button">記録をリセット</button>
+        </div>
+      </header>
+
+      <main>
+        <section class="intro" aria-labelledby="page-title">
+          <div>
+            <p class="eyebrow">TYPE · REMEMBER · USE</p>
+            <h1 id="page-title">指先から、<br /><em>使える単語</em>へ。</h1>
+          </div>
+          <p class="intro-copy">
+            意味と例文を確かめながら、B1の重要語を1語ずつ。<br />Enterキーで、学習のリズムを止めずに進めます。
+          </p>
+        </section>
+
+        <section class="game-banner" aria-label="タイピングゲーム">
+          <div class="game-banner-copy">
+            <span class="game-banner-icon" aria-hidden="true">🍣</span>
+            <div>
+              <strong>WORD SUSHI — 回転寿司タイピング</strong>
+              <small>先にお代を払い、制限時間内に流れる単語を打って元を取ろう。逃した単語はそのまま復習へ。</small>
+            </div>
+          </div>
+          <button class="game-open-button" id="open-game" type="button">腕試しする →</button>
+        </section>
+
+        <section class="study-layout" aria-label="タイピング練習">
+          <article class="practice-card">
+            <div class="practice-topline">
+              <div class="round-label">
+                <span>SESSION</span>
+                <strong><b id="current-number">01</b> / <span id="session-total">10</span></strong>
+              </div>
+              <div
+                class="progress-track"
+                role="progressbar"
+                aria-label="セッション進捗"
+                aria-valuemin="1"
+                aria-valuemax="10"
+                aria-valuenow="1"
+              >
+                <span id="session-progress"></span>
+              </div>
+              <span class="category-chip" id="word-category">日常</span>
+            </div>
+
+            <div class="word-stage" aria-label="現在の問題">
+              <p class="prompt-label" id="prompt-label">この単語を入力</p>
+              <div class="word-line">
+                <h2 id="target-word">achieve</h2>
+                <button class="sound-button" id="speak-word" type="button" aria-label="単語の発音を聞く">
+                  <span aria-hidden="true">♪</span>
+                  <span>LISTEN</span>
+                </button>
+              </div>
+              <p class="pronunciation" id="pronunciation">/əˈtʃiːv/</p>
+              <p class="meaning" id="word-meaning">達成する、成し遂げる</p>
+              <p class="example" id="word-example">She worked hard to <strong>achieve</strong> her goal.</p>
+              <button class="hint-button is-hidden" id="show-hint" type="button">英単語を表示する</button>
+            </div>
+
+            <form class="typing-form" id="typing-form" autocomplete="off">
+              <div class="typing-head">
+                <label for="typing-input">TYPE HERE</label>
+                <span>大文字・小文字はどちらでもOK</span>
+              </div>
+              <div class="input-row">
+                <div class="input-wrap">
+                  <input
+                    id="typing-input"
+                    name="answer"
+                    type="text"
+                    inputmode="latin"
+                    autocapitalize="none"
+                    autocomplete="off"
+                    autocorrect="off"
+                    spellcheck="false"
+                    aria-describedby="typing-feedback"
+                  />
+                  <span class="enter-hint" aria-hidden="true">ENTER ↵</span>
+                </div>
+                <button class="submit-button" type="submit">判定する</button>
+              </div>
+              <div class="letter-guide" id="letter-guide" aria-hidden="true"></div>
+              <div class="feedback-row">
+                <p class="feedback" id="typing-feedback" aria-live="polite">単語を入力して Enter</p>
+                <button class="skip-button" id="skip-word" type="button">あとで復習</button>
+              </div>
+            </form>
+          </article>
+
+          <aside class="study-panel">
+            <section class="control-block" aria-labelledby="mode-title">
+              <div class="section-heading">
+                <span id="mode-title">学習モード</span>
+                <small>MODE</small>
+              </div>
+              <div class="segmented" id="mode-control">
+                <button class="is-active" data-mode="practice" type="button">
+                  <strong>練習</strong><small>単語を見て入力</small>
+                </button>
+                <button data-mode="challenge" type="button">
+                  <strong>チャレンジ</strong><small>意味から思い出す</small>
+                </button>
+              </div>
+            </section>
+
+            <section class="control-block filter-grid" aria-label="出題設定">
+              <label>
+                <span>分野</span>
+                <select id="category-select">
+                  <option value="all">すべての分野</option>
+                  <option value="daily">日常・行動</option>
+                  <option value="work">学習・仕事</option>
+                  <option value="communication">コミュニケーション</option>
+                  <option value="feelings">感情・人間関係</option>
+                  <option value="society">社会・環境</option>
+                </select>
+              </label>
+              <label>
+                <span>出題数</span>
+                <select id="length-select">
+                  <option value="10">10語</option>
+                  <option value="20">20語</option>
+                  <option value="30">30語</option>
+                </select>
+              </label>
+            </section>
+
+            <section class="stats-block" aria-labelledby="stats-title">
+              <div class="section-heading">
+                <span id="stats-title">いまの記録</span>
+                <small>LIVE STATS</small>
+              </div>
+              <div class="stats-grid">
+                <div><strong id="accuracy-stat">100<small>%</small></strong><span>正確さ</span></div>
+                <div><strong id="wpm-stat">0</strong><span>WPM</span></div>
+                <div><strong id="streak-stat">0</strong><span>連続正解</span></div>
+                <div><strong><b id="learned-stat">0</b><small>/50</small></strong><span>学習済み</span></div>
+              </div>
+            </section>
+
+            <section class="daily-block" aria-labelledby="daily-title">
+              <div class="daily-main">
+                <div class="daily-copy">
+                  <span class="flame" aria-hidden="true">✦</span>
+                  <div><strong id="daily-title"><span id="daily-streak">0</span> day streak</strong><small>今日の学習リズム</small></div>
+                </div>
+                <div class="daily-goal">
+                  <span><b id="daily-word-count">0</b> / 10 words</span>
+                  <div class="goal-track" role="progressbar" aria-label="今日の10語目標" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0">
+                    <i id="daily-goal-progress"></i>
+                  </div>
+                </div>
+              </div>
+              <div class="week-dots" id="week-dots" aria-label="直近7日間の学習記録"></div>
+            </section>
+          </aside>
+        </section>
+
+        <section class="learning-note" aria-label="使い方">
+          <span class="note-number">01</span>
+          <p><strong>まずは「練習」から。</strong> つづり・意味・例文を同時に確認すると、単語を文脈ごと記憶できます。</p>
+          <span class="key-cap">Enter</span>
+        </section>
+      </main>
+
+      <footer>
+        <p>TYPEBLOOM B1 <span>·</span> 50 WORDS FOR INDEPENDENT LEARNERS</p>
+        <a href="https://www.cambridgeenglish.org/exams-and-tests/preliminary/preparation/" target="_blank" rel="noreferrer">Vocabulary reference ↗</a>
+      </footer>
+    </div>
+
+    <dialog class="result-dialog" id="result-dialog">
+      <div class="result-inner">
+        <button class="dialog-close" id="close-result" type="button" aria-label="結果を閉じる">×</button>
+        <p class="eyebrow">SESSION COMPLETE</p>
+        <h2>今日の積み重ねが、<br /><em>明日の英語</em>になる。</h2>
+        <p class="result-message" id="result-message">10語のセッションを完了しました。</p>
+        <div class="result-score"><strong id="result-correct">0</strong><span>/<b id="result-total">10</b> words</span></div>
+        <div class="result-stats">
+          <div><span>正確さ</span><strong id="result-accuracy">100%</strong></div>
+          <div><span>WPM</span><strong id="result-wpm">0</strong></div>
+          <div><span>ベスト連続</span><strong id="result-streak">0</strong></div>
+        </div>
+        <div class="result-mistakes" id="result-mistakes" hidden>
+          <span>次に復習する単語</span>
+          <div id="result-mistake-list"></div>
+        </div>
+        <div class="result-actions">
+          <button class="primary-action" id="start-again" type="button">もう一度練習</button>
+          <button class="secondary-action" id="review-mistakes" type="button">間違いだけ復習</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div class="game-screen" id="game-screen" hidden>
+      <div class="game-inner">
+        <header class="game-topbar">
+          <button class="game-back" id="game-back" type="button">← もどる</button>
+          <span class="game-title-mini"><span aria-hidden="true">🍣</span> WORD SUSHI</span>
+          <span class="game-topbar-note">半角英数モードで入力</span>
+        </header>
+
+        <div class="game-view game-course-view" id="game-course-view">
+          <p class="eyebrow">CHOOSE YOUR COURSE</p>
+          <h2 class="game-heading">のれんをくぐって、<br /><em>腕試し</em>。</h2>
+          <p class="game-lead">
+            先にお代を払って、レーンを流れる英単語を打ち切れば皿を取れます。<br />
+            皿の値段は単語の長さで決まります。払った分より多く食べられたら勝ち。
+          </p>
+          <div class="course-grid" id="course-grid"></div>
+          <p class="game-note">ノーミスで5皿続けるとコンボボーナス +250円。逃した単語は結果画面から復習できます。</p>
+        </div>
+
+        <div class="game-view game-play-view" id="game-play-view" hidden>
+          <div class="game-hud">
+            <div class="hud-cell"><span>残り時間</span><strong id="game-time">60.0</strong></div>
+            <div class="hud-cell"><span>皿</span><strong id="game-plates">0</strong></div>
+            <div class="hud-cell"><span>食べた分</span><strong id="game-yen">0円</strong></div>
+            <div class="hud-cell"><span>ミス</span><strong id="game-miss">0</strong></div>
+            <div class="hud-cell hud-combo" id="game-combo-cell" hidden>
+              <span>連続ノーミス</span><strong id="game-combo">0皿</strong>
+            </div>
+          </div>
+          <div class="time-track"><i id="game-time-bar"></i></div>
+
+          <div class="sushi-lane" id="sushi-lane" aria-hidden="true">
+            <div class="lane-belt"></div>
+            <div class="sushi-plate" id="sushi-plate" hidden>
+              <span class="plate-emoji" id="plate-emoji">🍣</span>
+              <span class="plate-dish"></span>
+              <span class="plate-price" id="plate-price">240円</span>
+            </div>
+            <div class="float-score" id="float-score" hidden>+240円</div>
+          </div>
+
+          <div class="game-word-panel">
+            <div class="game-letters" id="game-letters" aria-live="off"></div>
+            <p class="game-meaning" id="game-meaning">よーい…</p>
+            <p class="game-ime-note" id="game-ime-note" hidden>
+              日本語入力（IME）がオンのようです。半角英数に切り替えてください
+            </p>
+          </div>
+
+          <div class="game-countdown" id="game-countdown" hidden>
+            <span id="game-countdown-number">3</span>
+          </div>
+          <input
+            class="game-key-input"
+            id="game-key-input"
+            type="text"
+            autocomplete="off"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
+            aria-label="タイピング入力欄"
+          />
+        </div>
+
+        <div class="game-view game-result-view" id="game-result-view" hidden>
+          <p class="eyebrow">CHECK, PLEASE</p>
+          <h2 class="game-heading" id="game-result-headline">お会計</h2>
+          <p class="game-lead" id="game-result-summary"></p>
+          <p class="game-best" id="game-result-best" hidden>✦ 自己ベスト更新！</p>
+          <div class="game-result-grid">
+            <div><span>皿数</span><strong id="game-result-plates">0</strong></div>
+            <div><span>正確タイプ</span><strong id="game-result-keys">0</strong></div>
+            <div><span>ミス</span><strong id="game-result-miss">0</strong></div>
+            <div><span>速さ</span><strong id="game-result-speed">0.0</strong></div>
+          </div>
+          <div class="result-mistakes game-missed" id="game-missed" hidden>
+            <span>流れていった単語</span>
+            <div id="game-missed-list"></div>
+          </div>
+          <div class="game-result-actions">
+            <button class="primary-action" id="game-retry" type="button">同じコースをもう一度</button>
+            <button class="secondary-action" id="game-change-course" type="button">コースを選び直す</button>
+            <button class="secondary-action" id="game-review-missed" type="button">逃した単語を復習</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
