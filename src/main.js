@@ -1,6 +1,8 @@
 import "./style.css";
 import { CATEGORY_LABELS, WORDS } from "./words.js";
 import { setupSushiGame } from "./game.js";
+import { answersMatch, makeQueue, matchingCharacters, normalizeAnswer } from "./lesson.js";
+import { EXAMPLE_TYPE_LABELS, examplesFor, selectExample } from "./examples.js";
 
 const STORAGE_KEY = "typebloom-b1-progress-v1";
 const SETTINGS_KEY = "typebloom-b1-settings-v1";
@@ -21,6 +23,12 @@ const elements = {
   modeControl: document.querySelector("#mode-control"),
   categorySelect: document.querySelector("#category-select"),
   lengthSelect: document.querySelector("#length-select"),
+  orderSelect: document.querySelector("#order-select"),
+  reshuffle: document.querySelector("#reshuffle-session"),
+  exampleTypeField: document.querySelector("#example-type-field"),
+  exampleTypeSelect: document.querySelector("#example-type-select"),
+  typingLabel: document.querySelector(".typing-head label"),
+  typingHint: document.querySelector(".typing-head span"),
   currentNumber: document.querySelector("#current-number"),
   sessionTotal: document.querySelector("#session-total"),
   progress: document.querySelector("#session-progress"),
@@ -40,6 +48,7 @@ const elements = {
   closeResult: document.querySelector("#close-result"),
   resultCorrect: document.querySelector("#result-correct"),
   resultTotal: document.querySelector("#result-total"),
+  resultUnit: document.querySelector("#result-unit"),
   resultAccuracy: document.querySelector("#result-accuracy"),
   resultWpm: document.querySelector("#result-wpm"),
   resultStreak: document.querySelector("#result-streak"),
@@ -48,6 +57,13 @@ const elements = {
   resultMistakeList: document.querySelector("#result-mistake-list"),
   startAgain: document.querySelector("#start-again"),
   reviewMistakes: document.querySelector("#review-mistakes"),
+  openLibrary: document.querySelector("#open-library"),
+  libraryDialog: document.querySelector("#library-dialog"),
+  closeLibrary: document.querySelector("#close-library"),
+  librarySearch: document.querySelector("#library-search"),
+  libraryCategory: document.querySelector("#library-category"),
+  libraryCount: document.querySelector("#library-count"),
+  libraryList: document.querySelector("#library-list"),
   toast: document.querySelector("#toast"),
 };
 
@@ -79,9 +95,12 @@ let settings = readJSON(SETTINGS_KEY, {
   mode: "practice",
   category: "all",
   length: 10,
+  order: "random",
+  exampleType: "random",
 });
 
 let queue = [];
+let sessionExamples = [];
 let currentIndex = 0;
 let sessionCorrect = 0;
 let sessionStreak = 0;
@@ -112,27 +131,6 @@ function saveSettings() {
   } catch {
     // Keep the current in-memory setting when storage is unavailable.
   }
-}
-
-function shuffle(items) {
-  const output = [...items];
-  for (let index = output.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [output[index], output[swapIndex]] = [output[swapIndex], output[index]];
-  }
-  return output;
-}
-
-function makeQueue(pool, count) {
-  const result = [];
-  while (result.length < count) {
-    const batch = shuffle(pool);
-    if (result.length && batch.length > 1 && result.at(-1).id === batch[0].id) {
-      [batch[0], batch[1]] = [batch[1], batch[0]];
-    }
-    result.push(...batch);
-  }
-  return result.slice(0, count);
 }
 
 function localDate(date = new Date()) {
@@ -178,12 +176,25 @@ function currentWord() {
   return queue[currentIndex];
 }
 
-function makeExampleMarkup(word, hidden) {
-  const index = word.example.toLowerCase().indexOf(word.word.toLowerCase());
-  if (index === -1) return word.example;
-  const before = word.example.slice(0, index);
-  const match = word.example.slice(index, index + word.word.length);
-  const after = word.example.slice(index + word.word.length);
+function isSentenceMode() {
+  return settings.mode === "sentence";
+}
+
+function currentTarget() {
+  const word = currentWord();
+  return isSentenceMode() ? currentExample().text : word.word;
+}
+
+function currentExample() {
+  return sessionExamples[currentIndex] ?? selectExample(currentWord(), "standard");
+}
+
+function makeExampleMarkup(word, text, hidden) {
+  const index = text.toLowerCase().indexOf(word.word.toLowerCase());
+  if (index === -1) return text;
+  const before = text.slice(0, index);
+  const match = text.slice(index, index + word.word.length);
+  const after = text.slice(index + word.word.length);
   return hidden
     ? `${before}<strong>${"_".repeat(Math.max(5, word.word.length))}</strong>${after}`
     : `${before}<strong>${match}</strong>${after}`;
@@ -201,18 +212,24 @@ function maskedWordText(word, level = 0) {
 function renderLetterGuide() {
   const word = currentWord();
   if (!word) return;
-  const typed = elements.input.value.trim().toLowerCase();
-  const revealLetters = settings.mode === "practice" || hintLevel >= 2;
+  const typed = isSentenceMode() ? elements.input.value : elements.input.value.trim().toLowerCase();
+  const target = currentTarget();
+  const revealLetters = settings.mode === "practice" || isSentenceMode() || hintLevel >= 2;
+  elements.letterGuide.classList.toggle("is-sentence-guide", isSentenceMode());
   elements.letterGuide.replaceChildren();
 
-  [...word.word].forEach((letter, index) => {
+  [...target].forEach((letter, index) => {
     const cell = document.createElement("span");
-    const showHintLetter = hintLevel === 1 && (index === 0 || index === word.word.length - 1);
-    cell.textContent = revealLetters || showHintLetter ? letter : "•";
+    const showHintLetter = hintLevel === 1 && (index === 0 || index === target.length - 1);
+    const visibleLetter = revealLetters || showHintLetter ? letter : "•";
+    cell.textContent = visibleLetter === " " ? "·" : visibleLetter;
+    cell.classList.toggle("is-space", letter === " ");
 
     if (typed[index]) {
       if (revealLetters) {
-        cell.classList.add(typed[index] === letter ? "is-match" : "is-mismatch");
+        cell.classList.add(
+          normalizeAnswer(typed[index]) === normalizeAnswer(letter) ? "is-match" : "is-mismatch",
+        );
       } else {
         cell.classList.add("is-filled");
       }
@@ -271,13 +288,14 @@ function renderStats() {
 
 function revealCurrentWord() {
   const word = currentWord();
+  const exampleText = isSentenceMode() ? currentExample().text : word.example;
   hintLevel = 2;
   elements.target.textContent = word.word;
   elements.target.classList.remove("is-masked-word");
   elements.target.setAttribute("aria-label", word.word);
   elements.speak.hidden = false;
   elements.pronunciation.textContent = word.phonetic;
-  elements.example.innerHTML = makeExampleMarkup(word, false);
+  elements.example.innerHTML = makeExampleMarkup(word, exampleText, false);
   elements.showHint.classList.add("is-hidden");
   renderLetterGuide();
 }
@@ -287,6 +305,8 @@ function renderWord() {
   if (!word) return;
 
   const challenge = settings.mode === "challenge";
+  const sentence = isSentenceMode();
+  const activeExample = sentence ? currentExample() : selectExample(word, "standard");
   currentWrongAttempts = 0;
   hintLevel = 0;
   elements.target.textContent = challenge ? maskedWordText(word.word) : word.word;
@@ -298,10 +318,17 @@ function renderWord() {
   elements.speak.hidden = challenge;
   elements.pronunciation.textContent = challenge ? "つづりを思い出して入力" : word.phonetic;
   elements.meaning.textContent = word.meaning;
-  elements.example.innerHTML = makeExampleMarkup(word, challenge);
-  elements.category.textContent = CATEGORY_LABELS[word.category];
-  elements.promptLabel.textContent = challenge ? "日本語の意味に合う単語は？" : "この単語を入力";
+  elements.example.innerHTML = makeExampleMarkup(word, activeExample.text, challenge);
+  elements.category.textContent = sentence
+    ? `${activeExample.label} · ${CATEGORY_LABELS[word.category]}`
+    : CATEGORY_LABELS[word.category];
+  elements.promptLabel.textContent = challenge
+    ? "日本語の意味に合う単語は？"
+    : sentence
+      ? `${activeExample.label}例文をそのまま入力`
+      : "この単語を入力";
   elements.showHint.classList.toggle("is-hidden", !challenge);
+  elements.exampleTypeField.hidden = !sentence;
   elements.showHint.textContent = "1文字ヒントを見る";
   elements.currentNumber.textContent = String(currentIndex + 1).padStart(2, "0");
   elements.sessionTotal.textContent = String(queue.length);
@@ -310,12 +337,21 @@ function renderWord() {
   elements.progressTrack.setAttribute("aria-valuenow", String(currentIndex + 1));
   elements.input.value = "";
   elements.input.disabled = false;
+  elements.input.rows = sentence ? 3 : 1;
+  elements.form.classList.toggle("is-sentence-mode", sentence);
+  elements.typingLabel.textContent = sentence ? "TYPE THE SENTENCE" : "TYPE HERE";
+  elements.typingHint.textContent = sentence
+    ? "大文字・連続空白は判定に影響しません"
+    : "大文字・小文字はどちらでもOK";
   elements.input.classList.remove("is-correct", "is-wrong");
-  elements.input.setAttribute("aria-label", challenge ? "英単語の答え" : `${word.word}を入力`);
+  elements.input.setAttribute(
+    "aria-label",
+    challenge ? "英単語の答え" : sentence ? "表示された英語例文を入力" : `${word.word}を入力`,
+  );
   currentHadMistake = false;
   transitioning = false;
   renderLetterGuide();
-  setFeedback("単語を入力して Enter");
+  setFeedback(sentence ? "例文を入力して Enter" : "単語を入力して Enter");
   window.setTimeout(() => elements.input.focus({ preventScroll: true }), 30);
 }
 
@@ -333,7 +369,11 @@ function startSession(customWords = null) {
     (word) => settings.category === "all" || word.category === settings.category,
   );
   const count = customWords ? customWords.length : Number(settings.length);
-  queue = makeQueue(pool, count);
+  queue = makeQueue(pool, count, {
+    order: customWords ? "random" : settings.order,
+    mastered: progressData.mastered,
+  });
+  sessionExamples = queue.map((word) => selectExample(word, settings.exampleType));
   currentIndex = 0;
   sessionCorrect = 0;
   sessionStreak = 0;
@@ -356,14 +396,6 @@ function showToast(message) {
   toastTimer = window.setTimeout(() => elements.toast.classList.remove("is-visible"), 2600);
 }
 
-function countMatchingCharacters(answer, target) {
-  let matches = 0;
-  for (let index = 0; index < answer.length; index += 1) {
-    if (answer[index] === target[index]) matches += 1;
-  }
-  return matches;
-}
-
 function goToNextWord() {
   if (currentIndex >= queue.length - 1) {
     finishSession();
@@ -380,14 +412,17 @@ function handleCorrectAnswer(word) {
   progressData.bestStreak = Math.max(progressData.bestStreak, sessionStreak);
   progressData.totalWords += 1;
   if (!progressData.mastered.includes(word.id)) progressData.mastered.push(word.id);
-  completedCharacters += word.word.length;
+  completedCharacters += currentTarget().length;
   recordDailyWord();
   saveProgress();
 
   revealCurrentWord();
   elements.input.classList.add("is-correct");
   elements.input.disabled = true;
-  setFeedback(`Correct! 「${word.meaning}」`, "success");
+  setFeedback(
+    isSentenceMode() ? `Great sentence! 「${word.meaning}」` : `Correct! 「${word.meaning}」`,
+    "success",
+  );
   renderStats();
 
   transitioning = true;
@@ -405,7 +440,12 @@ function handleWrongAnswer(word, answer) {
     setFeedback(`惜しい！ ${word.word.length}文字です。ヒントを使うこともできます`, "error");
   } else {
     if (settings.mode === "challenge") revealCurrentWord();
-    setFeedback(`${answer || "（未入力）"} → つづりを確認して、もう一度`, "error");
+    setFeedback(
+      isSentenceMode()
+        ? "赤い文字の位置を確認して、例文をもう一度入力しましょう"
+        : `${answer || "（未入力）"} → つづりを確認して、もう一度`,
+      "error",
+    );
   }
   renderLetterGuide();
   renderStats();
@@ -419,17 +459,18 @@ function submitAnswer(event) {
   event.preventDefault();
   if (transitioning) return;
   const word = currentWord();
-  const answer = elements.input.value.trim().toLowerCase();
-  if (!answer) {
-    setFeedback("単語を入力してください", "error");
+  const answer = elements.input.value;
+  const target = currentTarget();
+  if (!normalizeAnswer(answer)) {
+    setFeedback(isSentenceMode() ? "例文を入力してください" : "単語を入力してください", "error");
     elements.input.focus();
     return;
   }
   if (!startedAt) startedAt = Date.now();
-  typedCharacters += answer.length;
-  matchedCharacters += countMatchingCharacters(answer, word.word.toLowerCase());
+  typedCharacters += normalizeAnswer(answer).length;
+  matchedCharacters += matchingCharacters(answer, target);
 
-  if (answer === word.word.toLowerCase()) {
+  if (answersMatch(answer, target)) {
     handleCorrectAnswer(word);
   } else {
     handleWrongAnswer(word, answer);
@@ -456,15 +497,21 @@ function finishSession() {
   saveProgress();
   elements.resultCorrect.textContent = String(sessionCorrect);
   elements.resultTotal.textContent = String(queue.length);
+  elements.resultUnit.textContent = isSentenceMode() ? "sentences" : "words";
+  elements.startAgain.textContent = isSentenceMode() ? "もう一度例文練習" : "もう一度練習";
   elements.resultAccuracy.textContent = `${getAccuracy()}%`;
   elements.resultWpm.textContent = String(getWpm());
   elements.resultStreak.textContent = String(sessionBestStreak);
   const scoreRate = sessionCorrect / queue.length;
-  elements.resultMessage.textContent = scoreRate >= 0.9
-    ? "すばらしい精度です。次はチャレンジモードで定着を確かめましょう。"
-    : scoreRate >= 0.7
-      ? "いいリズムです。迷った単語をもう一度入力すると記憶が安定します。"
-      : "まずは正確さを優先しましょう。間違い語だけの短い復習がおすすめです。";
+  elements.resultMessage.textContent = isSentenceMode()
+    ? scoreRate >= 0.8
+      ? "例文のリズムを正確につかめています。声に出して読むと、さらに定着します。"
+      : "長い文は意味のかたまりごとに区切って入力すると、正確さが上がります。"
+    : scoreRate >= 0.9
+      ? "すばらしい精度です。次はチャレンジモードで定着を確かめましょう。"
+      : scoreRate >= 0.7
+        ? "いいリズムです。迷った単語をもう一度入力すると記憶が安定します。"
+        : "まずは正確さを優先しましょう。間違い語だけの短い復習がおすすめです。";
   elements.resultMistakeList.replaceChildren();
   for (const id of lastMistakeIds) {
     const word = WORDS.find((entry) => entry.id === id);
@@ -489,13 +536,13 @@ function reviewLastMistakes() {
   startSession(reviewWords);
 }
 
-function speakCurrentWord() {
+function speakWord(text) {
   if (!("speechSynthesis" in window)) {
     showToast("このブラウザでは音声再生を利用できません");
     return;
   }
   window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(currentWord().word);
+  const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "en-GB";
   utterance.rate = 0.82;
   const voice = window.speechSynthesis
@@ -505,18 +552,119 @@ function speakCurrentWord() {
   window.speechSynthesis.speak(utterance);
 }
 
+function speakCurrentWord() {
+  speakWord(currentWord().word);
+}
+
+function renderLibrary() {
+  const query = normalizeAnswer(elements.librarySearch.value);
+  const category = elements.libraryCategory.value;
+  const filtered = WORDS
+    .filter((word) => category === "all" || word.category === category)
+    .filter((word) => {
+      if (!query) return true;
+      const exampleText = examplesFor(word).map((example) => example.text).join(" ");
+      return normalizeAnswer(`${word.word} ${word.meaning} ${exampleText}`).includes(query);
+    })
+    .sort((left, right) => left.word.localeCompare(right.word, "en"));
+
+  elements.libraryCount.textContent = String(filtered.length);
+  elements.libraryList.replaceChildren();
+
+  if (!filtered.length) {
+    const empty = document.createElement("p");
+    empty.className = "library-empty";
+    empty.textContent = "条件に合う単語がありません。検索語や分野を変えてみてください。";
+    elements.libraryList.append(empty);
+    return;
+  }
+
+  for (const word of filtered) {
+    const learned = progressData.mastered.includes(word.id);
+    const examples = examplesFor(word);
+    const article = document.createElement("article");
+    article.className = `library-entry${learned ? " is-learned" : ""}`;
+    article.dataset.wordId = word.id;
+    article.innerHTML = `
+      <div class="library-word-row">
+        <div><strong>${word.word}</strong><small>${word.phonetic}</small></div>
+        <span>${learned ? "✓ 学習済み" : CATEGORY_LABELS[word.category]}</span>
+      </div>
+      <p class="library-meaning">${word.meaning}</p>
+      <div class="library-examples">
+        ${examples.map((example) => `
+          <div class="library-example-row">
+            <div><span>${example.label}</span><p>${example.text}</p></div>
+            <button type="button" data-library-action="sentence" data-example-type="${example.type}">入力</button>
+          </div>`).join("")}
+      </div>
+      <div class="library-entry-actions">
+        <button type="button" data-library-action="speak">♪ 発音</button>
+        <button type="button" data-library-action="word">単語を練習</button>
+      </div>`;
+    elements.libraryList.append(article);
+  }
+}
+
+function openLibrary() {
+  renderLibrary();
+  elements.libraryDialog.showModal();
+  window.setTimeout(() => elements.librarySearch.focus(), 30);
+}
+
+function closeLibrary() {
+  if (elements.libraryDialog.open) elements.libraryDialog.close();
+}
+
 elements.form.addEventListener("submit", submitAnswer);
 elements.skip.addEventListener("click", skipWord);
 elements.speak.addEventListener("click", speakCurrentWord);
+elements.openLibrary.addEventListener("click", openLibrary);
+elements.closeLibrary.addEventListener("click", closeLibrary);
+elements.librarySearch.addEventListener("input", renderLibrary);
+elements.libraryCategory.addEventListener("change", renderLibrary);
+elements.libraryList.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-library-action]");
+  const article = event.target.closest("[data-word-id]");
+  if (!button || !article) return;
+  const word = WORDS.find((entry) => entry.id === article.dataset.wordId);
+  if (!word) return;
+  const action = button.dataset.libraryAction;
+  if (action === "speak") {
+    speakWord(word.word);
+    return;
+  }
+  settings.mode = action === "sentence" ? "sentence" : "practice";
+  if (action === "sentence" && button.dataset.exampleType) {
+    settings.exampleType = button.dataset.exampleType;
+    elements.exampleTypeSelect.value = settings.exampleType;
+  }
+  saveSettings();
+  updateModeButtons();
+  closeLibrary();
+  startSession([word]);
+  document.querySelector(".study-layout").scrollIntoView({ block: "start" });
+  showToast(action === "sentence" ? `${word.word} の例文を入力します` : `${word.word} を練習します`);
+});
+elements.libraryDialog.addEventListener("click", (event) => {
+  if (event.target === elements.libraryDialog) closeLibrary();
+});
 
 elements.input.addEventListener("input", () => {
   if (!startedAt && elements.input.value) startedAt = Date.now();
   elements.input.classList.remove("is-wrong");
-  const value = elements.input.value.trim().toLowerCase();
-  const target = currentWord().word.toLowerCase();
+  const value = normalizeAnswer(elements.input.value);
+  const target = normalizeAnswer(currentTarget());
   renderLetterGuide();
   if (!value) {
-    setFeedback("単語を入力して Enter");
+    setFeedback(isSentenceMode() ? "例文を入力して Enter" : "単語を入力して Enter");
+  } else if (isSentenceMode()) {
+    setFeedback(
+      target.startsWith(value)
+        ? `${Math.min(value.length, target.length)} / ${target.length}文字を入力中`
+        : "赤い文字の位置を確認しましょう",
+      target.startsWith(value) ? "neutral" : "error",
+    );
   } else if (settings.mode === "challenge" && hintLevel < 2) {
     setFeedback(
       value.length > target.length
@@ -529,6 +677,12 @@ elements.input.addEventListener("input", () => {
   } else {
     setFeedback("つづりが違うようです。落ち着いて確認しましょう", "error");
   }
+});
+
+elements.input.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  elements.form.requestSubmit();
 });
 
 elements.showHint.addEventListener("click", () => {
@@ -558,7 +712,12 @@ elements.modeControl.addEventListener("click", (event) => {
   saveSettings();
   updateModeButtons();
   startSession();
-  showToast(settings.mode === "practice" ? "練習モードに切り替えました" : "チャレンジモードに切り替えました");
+  const modeMessages = {
+    practice: "練習モードに切り替えました",
+    challenge: "チャレンジモードに切り替えました",
+    sentence: "例文タイピングに切り替えました",
+  };
+  showToast(modeMessages[settings.mode]);
 });
 
 elements.categorySelect.addEventListener("change", () => {
@@ -572,6 +731,31 @@ elements.lengthSelect.addEventListener("change", () => {
   settings.length = Number(elements.lengthSelect.value);
   saveSettings();
   startSession();
+});
+
+elements.orderSelect.addEventListener("change", () => {
+  settings.order = elements.orderSelect.value;
+  saveSettings();
+  startSession();
+  showToast(`${elements.orderSelect.selectedOptions[0].textContent}で出題します`);
+});
+
+elements.exampleTypeSelect.addEventListener("change", () => {
+  settings.exampleType = elements.exampleTypeSelect.value;
+  saveSettings();
+  startSession();
+  const label = settings.exampleType === "random"
+    ? "3種類をランダム"
+    : `${EXAMPLE_TYPE_LABELS[settings.exampleType]}例文`;
+  showToast(`${label}で出題します`);
+});
+
+elements.reshuffle.addEventListener("click", () => {
+  settings.order = "random";
+  elements.orderSelect.value = "random";
+  saveSettings();
+  startSession();
+  showToast("新しい順番にシャッフルしました");
 });
 
 elements.reset.addEventListener("click", () => {
@@ -607,13 +791,23 @@ elements.resultDialog.addEventListener("cancel", (event) => {
   startSession();
 });
 
-settings.mode = ["practice", "challenge"].includes(settings.mode) ? settings.mode : "practice";
+settings.mode = ["practice", "challenge", "sentence"].includes(settings.mode)
+  ? settings.mode
+  : "practice";
 settings.category = ["all", ...Object.keys(CATEGORY_LABELS)].includes(settings.category)
   ? settings.category
   : "all";
 settings.length = [10, 20, 30].includes(Number(settings.length)) ? Number(settings.length) : 10;
+settings.order = ["random", "unlearned", "alphabetical"].includes(settings.order)
+  ? settings.order
+  : "random";
+settings.exampleType = ["random", ...Object.keys(EXAMPLE_TYPE_LABELS)].includes(settings.exampleType)
+  ? settings.exampleType
+  : "random";
 elements.categorySelect.value = settings.category;
 elements.lengthSelect.value = String(settings.length);
+elements.orderSelect.value = settings.order;
+elements.exampleTypeSelect.value = settings.exampleType;
 updateModeButtons();
 startSession();
 
@@ -626,6 +820,9 @@ setupSushiGame({
     renderStats();
   },
   onReviewRequest: (missedWords) => {
+    settings.mode = "practice";
+    saveSettings();
+    updateModeButtons();
     startSession(missedWords);
     showToast(`ゲームで逃した${missedWords.length}語を復習します`);
   },

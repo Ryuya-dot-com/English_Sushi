@@ -29,6 +29,7 @@
         </a>
         <div class="header-actions">
           <span class="level-badge"><span></span> CEFR B1</span>
+          <button class="library-open-button" id="open-library" type="button">単語・例文一覧</button>
           <button class="text-button" id="reset-progress" type="button">記録をリセット</button>
         </div>
       </header>
@@ -97,17 +98,17 @@
               </div>
               <div class="input-row">
                 <div class="input-wrap">
-                  <input
+                  <textarea
                     id="typing-input"
                     name="answer"
-                    type="text"
+                    rows="1"
                     inputmode="latin"
                     autocapitalize="none"
                     autocomplete="off"
                     autocorrect="off"
                     spellcheck="false"
                     aria-describedby="typing-feedback"
-                  />
+                  ></textarea>
                   <span class="enter-hint" aria-hidden="true">ENTER ↵</span>
                 </div>
                 <button class="submit-button" type="submit">判定する</button>
@@ -133,6 +134,9 @@
                 <button data-mode="challenge" type="button">
                   <strong>チャレンジ</strong><small>意味から思い出す</small>
                 </button>
+                <button data-mode="sentence" type="button">
+                  <strong>例文</strong><small>一文を丸ごと入力</small>
+                </button>
               </div>
             </section>
 
@@ -146,6 +150,26 @@
                   <option value="communication">コミュニケーション</option>
                   <option value="feelings">感情・人間関係</option>
                   <option value="society">社会・環境</option>
+                </select>
+              </label>
+              <label class="order-field">
+                <span>出題順</span>
+                <span class="order-row">
+                  <select id="order-select">
+                    <option value="random">ランダム</option>
+                    <option value="unlearned">未学習を優先</option>
+                    <option value="alphabetical">アルファベット順</option>
+                  </select>
+                  <button id="reshuffle-session" type="button" aria-label="問題をランダムに並べ直す">↻ シャッフル</button>
+                </span>
+              </label>
+              <label class="example-type-field" id="example-type-field" hidden>
+                <span>例文タイプ</span>
+                <select id="example-type-select">
+                  <option value="random">3種類からランダム</option>
+                  <option value="standard">基本例文</option>
+                  <option value="conversation">会話例文</option>
+                  <option value="question">質問例文</option>
                 </select>
               </label>
               <label>
@@ -208,7 +232,7 @@
         <p class="eyebrow">SESSION COMPLETE</p>
         <h2>今日の積み重ねが、<br /><em>明日の英語</em>になる。</h2>
         <p class="result-message" id="result-message">10語のセッションを完了しました。</p>
-        <div class="result-score"><strong id="result-correct">0</strong><span>/<b id="result-total">10</b> words</span></div>
+        <div class="result-score"><strong id="result-correct">0</strong><span>/<b id="result-total">10</b> <i id="result-unit">words</i></span></div>
         <div class="result-stats">
           <div><span>正確さ</span><strong id="result-accuracy">100%</strong></div>
           <div><span>WPM</span><strong id="result-wpm">0</strong></div>
@@ -222,6 +246,37 @@
           <button class="primary-action" id="start-again" type="button">もう一度練習</button>
           <button class="secondary-action" id="review-mistakes" type="button">間違いだけ復習</button>
         </div>
+      </div>
+    </dialog>
+
+    <dialog class="library-dialog" id="library-dialog">
+      <div class="library-inner">
+        <header class="library-header">
+          <div>
+            <p class="eyebrow">WORD &amp; SENTENCE LIBRARY</p>
+            <h2>単語と例文を、<em>見渡す。</em></h2>
+          </div>
+          <button class="dialog-close" id="close-library" type="button" aria-label="単語一覧を閉じる">×</button>
+        </header>
+        <div class="library-controls">
+          <label class="library-search">
+            <span>検索</span>
+            <input id="library-search" type="search" placeholder="英単語・日本語・例文から検索" autocomplete="off" />
+          </label>
+          <label>
+            <span>分野</span>
+            <select id="library-category">
+              <option value="all">すべての分野</option>
+              <option value="daily">日常・行動</option>
+              <option value="work">学習・仕事</option>
+              <option value="communication">コミュニケーション</option>
+              <option value="feelings">感情・人間関係</option>
+              <option value="society">社会・環境</option>
+            </select>
+          </label>
+        </div>
+        <div class="library-meta"><strong id="library-count">50</strong> words <span>·</span> 150 example sentences</div>
+        <div class="library-list" id="library-list"></div>
       </div>
     </dialog>
 
