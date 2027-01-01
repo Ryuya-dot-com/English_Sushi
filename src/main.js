@@ -1,16 +1,19 @@
 import { CATEGORY_LABELS, WORDS } from "./words.js";
 import { createPicker, setupSushiGame } from "./game.js";
 import { renderReview } from "./review.js";
-import { readSettings } from "./settings.js";
+import { isStudyPage, readSettings } from "./settings.js";
 import { load, save } from "./storage.js";
 
 const STORAGE_KEY = "typebloom-b1-progress-v1";
 const SETTINGS_KEY = "typebloom-b1-settings-v1";
+const courses = document.querySelector("#game-course-view");
+const openGame = document.querySelector("#open-game");
+const openStudy = document.querySelector("#open-study");
+const rules = document.querySelector("#game-rules");
 const study = document.querySelector("#study-view");
 const result = document.querySelector("#result-view");
 const records = document.querySelector("#records-view");
 const navigation = document.querySelector("#navigation");
-const menu = document.querySelector("#menu");
 const options = document.querySelector("#settings");
 const category = document.querySelector("#category-select");
 const lengthSelect = document.querySelector("#length-select");
@@ -39,6 +42,7 @@ function loadProgress() {
 }
 
 let progressData = loadProgress();
+let recordsReturn;
 let settings = readSettings(location.search, load(SETTINGS_KEY));
 let queue;
 let index;
@@ -95,27 +99,30 @@ function recordWord() {
   save(STORAGE_KEY, progressData);
 }
 
-function closeMenus() {
-  menu.setAttribute("aria-expanded", "false");
-  options.open = false;
-}
-
 function focusInput() {
   if (matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
 }
 
 function showView(view) {
-  closeMenus();
+  options.open = false;
+  rules.open = false;
+  courses.hidden = view !== courses;
   study.hidden = view !== study;
   result.hidden = view !== result;
   records.hidden = view !== records;
-  navigation.hidden = view !== study;
+  navigation.inert = false;
+  navigation.hidden = view === records;
+  openGame.hidden = view === courses;
+  openStudy.hidden = view !== courses;
   window.scrollTo(0, 0);
   if (view === study) focusInput();
   else view.querySelector("h1").focus({ preventScroll: true });
 }
 
 function showRecords() {
+  recordsReturn = [courses, study, result].find((view) => !view.hidden);
+  document.querySelector("#close-records").textContent =
+    recordsReturn === courses ? "コースに戻る" : "単語学習に戻る";
   document.querySelector("#learned-stat").textContent = `${progressData.mastered.length} / ${WORDS.length}語`;
   document.querySelector("#daily-word-count").textContent = `${progressData.dailyCounts[localDate()] || 0}語`;
   document.querySelector("#daily-streak").textContent = `${calculateDailyStreak()}日`;
@@ -184,7 +191,7 @@ function startSession(customWords) {
 
 function finishSession() {
   nextTimer = null;
-  document.querySelector("#result-title").textContent = reviewing ? "復習の結果" : "練習の結果";
+  document.querySelector("#result-title").textContent = reviewing ? "復習の結果" : "単語学習の結果";
   document.querySelector("#result-correct").textContent = correct;
   document.querySelector("#result-total").textContent = queue.length;
   const metrics = document.querySelector("#metrics");
@@ -196,7 +203,7 @@ function finishSession() {
     document.querySelector("#result-wpm").textContent = `${Math.round(completed / 5 / minutes)}語`;
     document.querySelector("#result-streak").textContent = `${bestStreak}語`;
   }
-  retry.textContent = reviewing ? "練習に戻る" : "もう一度練習する";
+  retry.textContent = reviewing ? "単語学習に戻る" : "もう一度学習する";
   renderReview(document.querySelector("#result-mistake-list"), [...mistakes], review, retry);
   showView(result);
 }
@@ -291,15 +298,17 @@ speak.addEventListener("click", () => {
   const voice = voices.find((item) => item.lang === "en-GB") ?? voices.find((item) => item.lang === "en-US");
   if (voice) utterance.voice = voice;
   utterance.onerror = ({ error }) => {
-    if (queue[index] === entry && !["interrupted", "canceled"].includes(error)) {
+    if (queue?.[index] === entry && !["interrupted", "canceled"].includes(error)) {
       setFeedback("発音を再生できませんでした");
     }
   };
   speechSynthesis.speak(utterance);
 });
 
-function applySettings(push = false) {
+function applySettings({ push = false, resume = false } = {}) {
   const url = new URL(location.href);
+  url.searchParams.delete("course");
+  url.searchParams.set("view", "study");
   for (const [key, value] of Object.entries(settings)) url.searchParams.set(key, value);
   if (push) history.pushState(null, "", url);
   else history.replaceState(null, "", url);
@@ -309,7 +318,8 @@ function applySettings(push = false) {
   }
   category.value = settings.category;
   lengthSelect.value = settings.length;
-  startSession();
+  if (resume && queue) showView(study);
+  else startSession();
 }
 
 for (const [value, label] of Object.entries(CATEGORY_LABELS)) {
@@ -319,49 +329,43 @@ modes.addEventListener("click", (event) => {
   const mode = event.target.dataset.mode;
   if (mode && mode !== settings.mode) {
     settings.mode = mode;
-    applySettings(true);
+    applySettings({ push: true });
   }
 });
 category.addEventListener("change", () => {
   settings.category = category.value;
-  applySettings(true);
+  applySettings({ push: true });
 });
 lengthSelect.addEventListener("change", () => {
   settings.length = Number(lengthSelect.value);
-  applySettings(true);
+  applySettings({ push: true });
 });
 
-menu.addEventListener("click", () => {
-  menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
-});
-document.addEventListener("click", (event) => {
-  if (!options.contains(event.target)) options.open = false;
-  if (!menu.contains(event.target)) menu.setAttribute("aria-expanded", "false");
-});
+for (const eventName of ["click", "focusin"]) {
+  document.addEventListener(eventName, (event) => {
+    if (!options.contains(event.target)) options.open = false;
+  });
+}
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || event.isComposing || !document.querySelector("#game-screen").hidden) return;
   if (options.open) {
     options.open = false;
     options.querySelector("summary").focus();
-  } else if (menu.getAttribute("aria-expanded") === "true") {
-    closeMenus();
-    menu.focus();
+  } else if (rules.open) {
+    rules.open = false;
+    rules.querySelector("summary").focus();
   } else if (!records.hidden && reset.open) {
     reset.open = false;
     reset.querySelector("summary").focus();
   } else if (!records.hidden) {
-    showView(study);
+    showView(recordsReturn);
   } else if (!result.hidden) {
     startSession();
   }
 });
 
-document.addEventListener("focusin", (event) => {
-  if (!navigation.contains(event.target)) menu.setAttribute("aria-expanded", "false");
-  if (!options.contains(event.target)) options.open = false;
-});
 document.querySelector("#open-records").addEventListener("click", showRecords);
-document.querySelector("#close-records").addEventListener("click", () => showView(study));
+document.querySelector("#close-records").addEventListener("click", () => showView(recordsReturn));
 document.querySelector("#cancel-reset").addEventListener("click", () => {
   reset.open = false;
   reset.querySelector("summary").focus();
@@ -374,7 +378,12 @@ document.querySelector("#reset-progress").addEventListener("click", () => {
     return;
   }
   progressData = loadProgress();
-  startSession();
+  if (recordsReturn === courses) {
+    queue = null;
+    showView(courses);
+  } else {
+    startSession();
+  }
   showRecords();
   recordStatus.textContent = "学習記録を消去しました";
 });
@@ -382,15 +391,30 @@ retry.addEventListener("click", () => startSession());
 review.addEventListener("click", () => startSession([...mistakes]));
 document.querySelector("#leave-review").addEventListener("click", () => startSession());
 
-const closeGame = setupSushiGame({
-  words: WORDS,
-  onWordEaten: recordWord,
-  onReviewRequest: startSession,
-  onClose: focusInput,
+const game = setupSushiGame({ words: WORDS, onWordEaten: recordWord });
+openStudy.addEventListener("click", () => applySettings({ push: true, resume: true }));
+openGame.addEventListener("click", () => {
+  if (!result.hidden) queue = null;
+  const url = new URL(location.href);
+  for (const key of ["view", "mode", "category", "length"]) url.searchParams.delete(key);
+  url.searchParams.set("course", courses.querySelector(":checked").value);
+  history.pushState(null, "", url);
+  showView(courses);
 });
-window.addEventListener("popstate", () => {
-  closeGame();
-  settings = readSettings(location.search);
-  applySettings();
-});
-applySettings();
+
+function openLocation() {
+  game.closeScreen();
+  clearTimeout(nextTimer);
+  queue = null;
+  const params = new URLSearchParams(location.search);
+  game.selectCourse(params.get("course"));
+  if (isStudyPage(params)) {
+    settings = readSettings(params, load(SETTINGS_KEY));
+    applySettings();
+  } else {
+    showView(courses);
+  }
+}
+
+window.addEventListener("popstate", openLocation);
+openLocation();
