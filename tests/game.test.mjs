@@ -52,6 +52,17 @@ test("各コースの練習と本番は、同じ対象語を別々に一巡す�
   }
 });
 
+test("練習は一巡後も同じ範囲から出題し、前の最後の語を続けて出さない", () => {
+  for (const course of COURSES) {
+    const { practice } = createCoursePickers(WORDS, course);
+    const pool = courseWords(WORDS, course);
+    const first = Array.from({ length: pool.length }, practice);
+    const second = Array.from({ length: pool.length }, practice);
+    assert.notEqual(second[0].id, first.at(-1).id);
+    assert.deepEqual(new Set(second), new Set(pool));
+  }
+});
+
 test("ベルトの走行時間は単語の長さとコースの速さで決まる", () => {
   const [casual, standard, premium] = COURSES;
   assert.ok(plateTravelMs("achieve", premium) < plateTravelMs("achieve", standard));
