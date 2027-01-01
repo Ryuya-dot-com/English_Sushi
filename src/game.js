@@ -2,7 +2,7 @@ import { renderReview } from "./review.js";
 import { load, save } from "./storage.js";
 
 const RECORDS_KEY = "typebloom-b1-sushi-v1";
-const SPAWN_GAP_MS = 300;
+const PLATE_WARNING_MS = 1500;
 
 export const COMBO_STEP = 5;
 export const COMBO_BONUS = 250;
@@ -51,8 +51,14 @@ export function plateFor(word) {
   return PLATE_TIERS.find((tier) => word.length <= tier.maxLength);
 }
 
-export function plateTravelMs(word, course) {
-  return Math.round((2400 + word.length * 620) * course.pace);
+export function plateTravelMs(word, course, elapsedFraction = 0) {
+  // Keep the pace fixed for a given plate, then speed up the next one.
+  const pace = course.pace * (1 - 0.28 * elapsedFraction);
+  return Math.round((1800 + word.length * 460) * pace);
+}
+
+function secondsLeft(ms) {
+  return (Math.ceil(ms / 100) / 10).toFixed(1);
 }
 
 export function courseWords(words, course) {
@@ -111,7 +117,10 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     plate: document.querySelector("#sushi-plate"),
     plateEmoji: document.querySelector("#plate-emoji"),
     platePrice: document.querySelector("#plate-price"),
-    float: document.querySelector("#float-score"),
+    plateBar: document.querySelector("#plate-time-bar"),
+    plateTime: document.querySelector("#plate-time"),
+    plateClock: document.querySelector("#plate-clock"),
+    feedback: document.querySelector("#plate-feedback"),
     letters: document.querySelector("#game-letters"),
     meaning: document.querySelector("#game-meaning"),
     imeNote: document.querySelector("#game-ime-note"),
@@ -136,7 +145,6 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
   let run = null;
   let laneWidth = 0;
   let plateWidth = 0;
-  let floatTimer = 0;
   let imeTimer = 0;
 
   function after(ms, fn) {
@@ -152,12 +160,10 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     window.cancelAnimationFrame(run.rafId);
     for (const id of run.timers) window.clearTimeout(id);
     run.timers.clear();
-    window.clearTimeout(floatTimer);
     window.clearTimeout(imeTimer);
     el.imeNote.hidden = true;
     el.plate.hidden = true;
     el.countdown.hidden = true;
-    el.float.hidden = true;
   }
 
   function showView(name, focusTarget) {
@@ -220,14 +226,16 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
   function resetHud(course) {
     el.time.textContent = course.seconds.toFixed(1);
     el.timeBar.style.width = "100%";
-    el.timeBar.classList.remove("is-low");
+    el.playView.classList.remove("is-low", "is-urgent");
+    el.plateClock.hidden = true;
+    el.feedback.textContent = "";
+    el.plateBar.style.transform = "scaleX(0)";
     el.goal.textContent = formatYen(course.price);
     el.yen.textContent = formatYen(0);
     updateCombo();
     el.letters.replaceChildren();
     el.meaning.textContent = "";
     el.plate.hidden = true;
-    el.float.hidden = true;
   }
 
   function startRun(course) {
@@ -244,9 +252,8 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
       typed: 0,
       wordHadMiss: false,
       travel: 0,
-      wordStart: 0,
+      plateEnd: 0,
       endAt: 0,
-      plateX: 0,
       rafId: 0,
       timers: new Set(),
     };
@@ -282,8 +289,11 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     run.word = entry;
     run.typed = 0;
     run.wordHadMiss = false;
-    run.travel = plateTravelMs(entry.word, run.course);
-    run.wordStart = now + SPAWN_GAP_MS;
+    const elapsed = 1 - (run.endAt - now) / (run.course.seconds * 1000);
+    run.travel = plateTravelMs(entry.word, run.course, elapsed);
+    run.plateEnd = now + run.travel;
+    el.feedback.textContent = "";
+    el.plateClock.hidden = false;
 
     const tier = plateFor(entry.word);
     el.plate.className = `sushi-plate is-${tier.tier}`;
@@ -300,7 +310,7 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     });
     el.meaning.textContent = entry.meaning;
     measureLane();
-    positionPlate(0);
+    renderPlate(now);
   }
 
   function measureLane() {
@@ -309,36 +319,40 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     plateWidth = el.plate.offsetWidth;
   }
 
-  function positionPlate(progress) {
-    run.plateX = laneWidth - progress * (laneWidth + plateWidth);
-    el.plate.style.translate = `${run.plateX}px`;
+  function renderPlate(now) {
+    // A final plate cannot outlast the course.
+    const remaining = Math.min(run.plateEnd, run.endAt) - now;
+    const fraction = Math.min(1, remaining / run.travel);
+    el.plate.style.translate = `${(laneWidth - plateWidth) * fraction}px`;
+    el.plateBar.style.transform = `scaleX(${fraction})`;
+    const seconds = secondsLeft(remaining);
+    if (el.plateTime.textContent !== seconds) el.plateTime.textContent = seconds;
+    el.playView.classList.toggle("is-urgent", remaining <= PLATE_WARNING_MS);
   }
 
-  function renderTime(remainMs) {
-    const seconds = (remainMs / 1000).toFixed(1);
-    if (el.time.textContent === seconds) return;
-    const total = run.course.seconds * 1000;
-    el.time.textContent = seconds;
-    el.timeBar.style.width = `${(remainMs / total) * 100}%`;
-    el.timeBar.classList.toggle("is-low", remainMs <= 10000);
+  // Inputs can arrive after a deadline but before the next animation frame.
+  function checkTime(now) {
+    if (now >= run.endAt) {
+      if (run.word && (run.plateEnd <= run.endAt || run.typed || run.wordHadMiss)) {
+        run.missed.set(run.word.id, run.word);
+      }
+      finishRun();
+      return false;
+    }
+    if (run.word && now >= run.plateEnd) escapePlate();
+    return true;
   }
 
   function frame(now) {
-    if (state !== "playing") return;
+    if (state !== "playing" || !checkTime(now)) return;
     const remain = run.endAt - now;
-    if (remain <= 0) {
-      finishRun();
-      return;
+    const seconds = secondsLeft(remain);
+    if (el.time.textContent !== seconds) {
+      el.time.textContent = seconds;
+      el.timeBar.style.width = `${remain / (run.course.seconds * 1000) * 100}%`;
+      el.playView.classList.toggle("is-low", remain <= 10000);
     }
-    renderTime(remain);
-    if (run.word) {
-      const progress = (now - run.wordStart) / run.travel;
-      if (progress >= 1) {
-        escapePlate();
-      } else {
-        positionPlate(Math.max(progress, 0));
-      }
-    }
+    if (run.word) renderPlate(now);
     run.rafId = window.requestAnimationFrame(frame);
   }
 
@@ -346,22 +360,23 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     el.combo.textContent = `${run.streak}皿`;
   }
 
-  function floatText(text, kind = "") {
-    el.float.textContent = text;
-    el.float.className = `float-score ${kind}`;
-    el.float.style.left = `${Math.min(Math.max(run.plateX, 12), laneWidth - 120)}px`;
-    el.float.hidden = false;
-    void el.float.offsetWidth;
-    el.float.classList.add("is-live");
-    window.clearTimeout(floatTimer);
-    floatTimer = window.setTimeout(() => {
-      el.float.hidden = true;
-    }, 720);
+  function endPlate(message, taken) {
+    run.word = null;
+    updateCombo();
+    el.plateClock.hidden = true;
+    el.feedback.textContent = message;
+    el.feedback.classList.toggle("is-lost", !taken);
+    el.plateBar.style.transform = "scaleX(0)";
+    el.plate.classList.toggle("is-eaten", taken);
+    el.plate.hidden = !taken;
+    after(340, () => {
+      const now = performance.now();
+      if (now < run.endAt) nextWord(now);
+    });
   }
 
   function eatPlate() {
     const entry = run.word;
-    run.word = null;
     const tier = plateFor(entry.word);
     let gain = tier.price;
     run.plates += 1;
@@ -373,33 +388,18 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     }
     run.eaten += gain;
     el.yen.textContent = formatYen(run.eaten);
-    updateCombo();
-    floatText(`+${gain}円`);
-
-    el.plate.classList.add("is-eaten");
-    after(340, () => {
-      el.plate.classList.remove("is-eaten");
-      el.plate.hidden = true;
-      if (state === "playing") nextWord(performance.now());
-    });
+    endPlate(`+${gain}円`, true);
     onWordEaten?.(entry);
   }
 
   function escapePlate() {
-    const entry = run.word;
-    run.word = null;
-    run.missed.set(entry.id, entry);
+    run.missed.set(run.word.id, run.word);
     run.streak = 0;
-    updateCombo();
-    floatText("取り逃し", "is-lost");
-    el.plate.hidden = true;
-    after(180, () => {
-      if (state === "playing") nextWord(performance.now());
-    });
+    endPlate("取り逃し", false);
   }
 
   function handleChar(char) {
-    if (state !== "playing" || !run.word) return;
+    if (state !== "playing" || !checkTime(performance.now()) || !run.word) return;
     const lower = char.toLowerCase();
     if (!/^[a-z]$/.test(lower)) return;
     const target = run.word.word;

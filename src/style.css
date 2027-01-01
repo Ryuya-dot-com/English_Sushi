@@ -271,37 +271,51 @@ body.is-game-open { overflow: hidden; }
 .game-play-view { position: relative; text-align: center; margin-top: clamp(20px, 6svh, 70px); }
 .game-hud { display: grid; grid-template-columns: 1fr 1.15fr 1.15fr 1fr; font-size: clamp(12px, 2.5vw, 15px); }
 .game-hud strong { display: block; color: var(--ink); font-size: clamp(15px, 3.8vw, 24px); }
-.track { margin-top: 18px; }
-#game-time-bar { display: block; height: 100%; background: var(--accent); }
-#game-time-bar.is-low { background: var(--error); }
+.game-hud + .track { margin-top: 18px; height: 4px; }
+.track i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+.is-low .course-time, .is-low .course-time strong { color: var(--error); }
+.is-low #game-time-bar, .is-urgent #plate-time-bar { background: var(--error); }
 .sushi-lane {
   position: relative;
   height: clamp(115px, 23svh, 184px);
   overflow: hidden;
-  border-bottom: 6px solid var(--line);
+}
+.sushi-lane .track {
+  position: absolute;
+  inset: auto 0 0;
+  height: 7px;
+  border-radius: 4px;
 }
 .sushi-plate {
   position: absolute;
   left: 0;
-  bottom: 4px;
+  bottom: 16px;
   display: grid;
   justify-items: center;
   width: 90px;
-  transition: opacity .25s, transform .25s;
 }
-#plate-emoji { font-size: 38px; line-height: 1; z-index: 1; }
+#plate-emoji { font-size: clamp(38px, 7svh, 54px); line-height: 1; z-index: 1; }
 .plate-dish { width: 84px; height: 17px; margin-top: -11px; border-radius: 50%; border: 2px solid #3c698b; }
 .is-red .plate-dish { border-color: #c74936; }
 .is-silver .plate-dish { border-color: #8b939c; }
 .is-gold .plate-dish { border-color: #b18c2a; }
 #plate-price { margin-top: 6px; font-weight: 600; }
-.is-eaten { opacity: 0; transform: translateY(-20px); }
-.float-score { position: absolute; top: 14px; font-size: 18px; font-weight: 600; color: var(--accent); }
-.is-lost { color: var(--muted); }
-.is-live { animation: score .72s ease-out forwards; }
-@keyframes score { to { opacity: 0; transform: translateY(-12px); } }
+.is-eaten { opacity: 0; transform: translateY(-20px); transition: opacity .22s, transform .22s; }
+.plate-status {
+  display: grid;
+  place-items: center;
+  margin-top: clamp(10px, 2.5svh, 22px);
+  height: 44px;
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 600;
+}
+.plate-status > span { grid-area: 1 / 1; }
+#plate-time { display: inline-block; min-width: 3ch; font-size: 28px; color: var(--accent); }
+#plate-feedback { font-size: 22px; color: var(--accent); }
+.is-urgent #plate-clock, .is-urgent #plate-time, #plate-feedback.is-lost { color: var(--error); }
 #game-letters {
-  margin-top: clamp(24px, 6svh, 66px);
+  margin-top: clamp(4px, 1.5svh, 16px);
   font: clamp(38px, 11vw, 76px)/1.3 var(--english);
   white-space: nowrap;
   color: var(--muted);
@@ -391,10 +405,23 @@ body.is-game-open { overflow: hidden; }
   .challenge #word-example { margin-block: 10px; }
   .game-play-view { margin-top: 8px; }
   .sushi-lane { height: 99px; }
-  #game-letters { margin-top: 14px; font-size: clamp(32px, 10vw, 56px); }
+  .plate-status { margin-top: 4px; height: 34px; font-size: 14px; }
+  #plate-time { font-size: 22px; }
+  #game-letters { margin-top: 0; font-size: clamp(32px, 10vw, 56px); }
   #game-meaning { margin-top: 10px; }
 }
+@media (max-height: 420px) {
+  .game-play-view { margin-top: 0; }
+  .game-hud { font-size: 12px; }
+  .game-hud strong { font-size: 16px; }
+  .game-hud + .track { margin-top: 6px; }
+  .sushi-lane { height: 78px; }
+  .sushi-plate { bottom: 10px; }
+  #plate-emoji { font-size: 32px; }
+  #plate-price { margin-top: 3px; font-size: 14px; }
+  #game-letters { font-size: min(10vw, 40px); }
+  #game-meaning { font-size: 16px; margin-top: 4px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .is-live { animation: none; }
   .sushi-plate { transition: none; }
 }

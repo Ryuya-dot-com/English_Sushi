@@ -66,3 +66,15 @@ test("会計は得・損・ぴったりを正しく判定する", () => {
   assert.equal(formatYen(1240), "1,240円");
   assert.ok(COMBO_STEP > 0 && COMBO_BONUS > 0);
 });
+
+test("同じ単語でも終盤ほど皿が速くなり、短縮率は最大28%になる", () => {
+  for (const course of COURSES) {
+    for (const { word } of courseWords(WORDS, course)) {
+      const start = plateTravelMs(word, course);
+      const middle = plateTravelMs(word, course, 0.5);
+      const end = plateTravelMs(word, course, 1);
+      assert.ok(start > middle && middle > end && end > 0, word);
+      assert.ok(Math.abs(end - start * 0.72) <= 1, word);
+    }
+  }
+});
