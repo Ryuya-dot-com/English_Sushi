@@ -30,12 +30,12 @@
           </div>
           <div id="course-grid" role="radiogroup" aria-label="コース"></div>
           <div class="actions course-actions">
-            <button id="practice-start" type="button" title="時間制限なし"></button>
+            <button id="practice-start" type="button">練習する</button>
             <button id="timed-start" class="primary-action" type="button">本番を始める</button>
           </div>
           <details id="game-rules">
             <summary>遊び方</summary>
-            <p>英単語を1文字ずつ入力します。練習には時間制限がありません。</p>
+            <p>英単語を1文字ずつ入力します。練習は「練習を終了」を押すまで続きます。</p>
             <p>本番では皿が左端に着く前に入力します。終盤ほど皿が速くなります。</p>
             <p>ミスなく5皿続けるごとに250円加算。時間内に目標金額に届けばクリアです。</p>
           </details>
@@ -141,12 +141,12 @@
     <div role="main" class="game-screen" id="game-screen" aria-label="寿司タイピング" hidden>
       <div class="container">
         <div class="toolbar">
-          <button class="back" id="game-back" type="button">コースに戻る</button>
+          <button id="game-back" type="button" aria-keyshortcuts="Escape"></button>
           <span id="game-mode"></span>
         </div>
         <section class="game-play-view" id="game-play-view" aria-label="タイピング中" hidden>
           <div class="game-hud">
-            <div class="untimed-only">進み具合<strong id="game-position"></strong></div>
+            <div class="untimed-only"><span id="game-count-label"></span><strong id="game-position"></strong></div>
             <div class="untimed-only">ミス<strong id="game-misses"></strong></div>
             <div class="timed-only course-time">残り時間<strong><span id="game-time"></span>秒</strong></div>
             <div class="timed-only">目標金額<strong id="game-goal"></strong></div>
