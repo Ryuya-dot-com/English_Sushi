@@ -133,14 +133,14 @@
           <div id="course-grid"></div>
           <details id="game-rules">
             <summary>遊び方を見る</summary>
-            <p>お皿が流れきる前に英単語を入力します。制限時間内に目標金額に届けばクリアです。</p>
-            <p>単語が長いほど高得点です。間違えずに5皿続けるごとに250円が加算されます。</p>
+            <p>皿が左端に着くまでに英単語を入力します。終盤ほど皿が速くなります。</p>
+            <p>コースの制限時間内に目標金額に届けばクリアです。ミスなく5皿続けるごとに250円が加算されます。</p>
           </details>
         </section>
 
         <section class="game-play-view" id="game-play-view" aria-label="タイピング中" hidden>
           <div class="game-hud">
-            <div>残り時間<strong><span id="game-time"></span>秒</strong></div>
+            <div class="course-time">残り時間<strong><span id="game-time"></span>秒</strong></div>
             <div>目標金額<strong id="game-goal"></strong></div>
             <div>合計金額<strong id="game-yen"></strong></div>
             <div>連続正解<strong id="game-combo"></strong></div>
@@ -150,7 +150,11 @@
             <div class="sushi-plate" id="sushi-plate" hidden>
               <span id="plate-emoji"></span><span class="plate-dish"></span><span id="plate-price"></span>
             </div>
-            <div class="float-score" id="float-score" hidden></div>
+            <div class="track"><i id="plate-time-bar"></i></div>
+          </div>
+          <div class="plate-status">
+            <span id="plate-clock" role="timer" hidden>この皿はあと <strong id="plate-time"></strong> 秒</span>
+            <span id="plate-feedback" role="status"></span>
           </div>
           <div id="game-letters" lang="en"></div>
           <p id="game-meaning"></p>
