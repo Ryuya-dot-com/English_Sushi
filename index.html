@@ -129,12 +129,12 @@
         <button class="back" id="game-back" type="button">練習に戻る</button>
         <section id="game-course-view">
           <h2 tabindex="-1">コースを選ぶ</h2>
-          <div class="course-labels"><span>コース</span><span>目標金額</span></div>
+          <p class="course-goal">目標金額</p>
           <div id="course-grid"></div>
           <details id="game-rules">
-            <summary>遊び方を見る</summary>
-            <p>皿が左端に着くまでに英単語を入力します。終盤ほど皿が速くなります。</p>
-            <p>コースの制限時間内に目標金額に届けばクリアです。ミスなく5皿続けるごとに250円が加算されます。</p>
+            <summary>遊び方</summary>
+            <p>皿が左端に着く前に入力します。終盤ほど皿が速くなります。</p>
+            <p>ミスなく5皿続けるごとに250円加算。時間内に目標金額に届けばクリアです。</p>
           </details>
         </section>
 
@@ -153,7 +153,7 @@
             <div class="track"><i id="plate-time-bar"></i></div>
           </div>
           <div class="plate-status">
-            <span id="plate-clock" role="timer" hidden>この皿はあと <strong id="plate-time"></strong> 秒</span>
+            <span id="plate-clock" role="timer" aria-label="皿の残り時間" hidden><strong id="plate-time"></strong>秒</span>
             <span id="plate-feedback" role="status"></span>
           </div>
           <div id="game-letters" lang="en"></div>

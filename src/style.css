@@ -50,7 +50,7 @@ summary::after, .review button::after, .course-card::after {
 details[open] > summary::after, .review button[aria-expanded="true"]::after {
   transform: translateY(2px) rotate(225deg);
 }
-label, .course-labels, .game-hud { color: var(--muted); font-size: 15px; font-weight: 600; }
+label, .course-goal, .game-hud { color: var(--muted); font-size: 15px; font-weight: 600; }
 label { display: block; }
 .primary-action {
   min-height: 52px;
@@ -59,7 +59,7 @@ label { display: block; }
   color: white;
   background: var(--accent);
 }
-.site-header, .toolbar, .feedback-row, .course-labels, .game-hud, dl > div {
+.site-header, .toolbar, .feedback-row, dl > div {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -240,7 +240,7 @@ dd { color: var(--muted); text-align: right; }
 /* Sushi typing */
 body.is-game-open { overflow: hidden; }
 .game-screen { position: fixed; inset: 0; z-index: 3; overflow: auto; background: var(--paper); }
-.course-labels { padding-right: 36px; margin-bottom: 12px; }
+.course-goal { text-align: right; padding-right: 36px; margin-bottom: 12px; }
 .course-card {
   width: 100%;
   display: grid;
@@ -306,14 +306,13 @@ body.is-game-open { overflow: hidden; }
   place-items: center;
   margin-top: clamp(10px, 2.5svh, 22px);
   height: 44px;
-  color: var(--muted);
-  font-size: 16px;
+  color: var(--accent);
   font-weight: 600;
 }
 .plate-status > span { grid-area: 1 / 1; }
-#plate-time { display: inline-block; min-width: 3ch; font-size: 28px; color: var(--accent); }
-#plate-feedback { font-size: 22px; color: var(--accent); }
-.is-urgent #plate-clock, .is-urgent #plate-time, #plate-feedback.is-lost { color: var(--error); }
+#plate-time { font-size: 28px; margin-right: 2px; }
+#plate-feedback { font-size: 22px; }
+.is-urgent #plate-clock, #plate-feedback.is-lost { color: var(--error); }
 #game-letters {
   margin-top: clamp(4px, 1.5svh, 16px);
   font: clamp(38px, 11vw, 76px)/1.3 var(--english);
@@ -352,7 +351,7 @@ body.is-game-open { overflow: hidden; }
   #menu[aria-expanded="true"] + nav { display: grid; gap: 0; padding: 8px; }
   nav button { padding: 0 15px; width: 100%; min-width: 160px; text-align: left; }
   .container { padding-block: 4px 18px; }
-  .toolbar, .progress-row, .feedback-row, #typing-form label, .course-labels { font-size: 14px; }
+  .toolbar, .progress-row, .feedback-row, #typing-form label, .course-goal { font-size: 14px; }
   #mode-control button { min-width: 66px; padding-inline: 8px; }
   .filters { padding: 12px; gap: 10px; grid-template-columns: minmax(0, 1fr) 82px; }
   .filters select { padding-inline: 4px; }
