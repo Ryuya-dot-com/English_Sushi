@@ -1,9 +1,9 @@
 export const CATEGORY_LABELS = {
-  daily: "日常・行動",
-  work: "学習・仕事",
+  daily: "日常と行動",
+  work: "学習と仕事",
   communication: "コミュニケーション",
-  feelings: "感情・人間関係",
-  society: "社会・環境",
+  feelings: "感情と人間関係",
+  society: "社会と環境",
 };
 
 export const WORDS = [

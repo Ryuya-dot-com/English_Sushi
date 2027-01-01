@@ -1,3 +1,6 @@
+import { renderReview } from "./review.js";
+import { load, save } from "./storage.js";
+
 const RECORDS_KEY = "typebloom-b1-sushi-v1";
 const SPAWN_GAP_MS = 300;
 
@@ -7,36 +10,33 @@ export const COMBO_BONUS = 250;
 export const COURSES = [
   {
     id: "casual",
-    label: "お手軽コース",
+    label: "お手軽",
     price: 3000,
     seconds: 60,
     pace: 1.2,
     minLength: 0,
     maxLength: 7,
     band: "7文字まで",
-    tagline: "短めの単語とゆったりレーンで肩ならし",
   },
   {
     id: "standard",
-    label: "おすすめコース",
+    label: "標準",
     price: 5000,
     seconds: 90,
     pace: 1.0,
     minLength: 0,
     maxLength: 99,
-    band: "全50語",
-    tagline: "B1の重要語をバランスよく味わう定番",
+    band: "すべての単語",
   },
   {
     id: "premium",
-    label: "高級コース",
+    label: "上級",
     price: 10000,
     seconds: 120,
     pace: 0.85,
     minLength: 8,
     maxLength: 99,
     band: "8文字以上",
-    tagline: "長い単語と速いレーンに挑む上級者向け",
   },
 ];
 
@@ -88,32 +88,24 @@ export function formatYen(value) {
 
 export function settleCourse(eaten, price) {
   const diff = eaten - price;
-  const gained = diff >= 0;
-  const comment =
-    diff >= 2000
-      ? "大将もびっくりの食べっぷりです。ひとつ上のコースはいかがですか？"
-      : gained
-        ? "みごと元が取れました。ごちそうさまでした！"
-        : diff >= -1500
-          ? "あと数皿で元が取れます。逃した単語を復習して、もう一勝負！"
-          : "焦らず正確に。学習モードで指ならしをしてから再挑戦しましょう。";
-  return { diff, gained, comment };
+  return { diff, gained: diff >= 0 };
 }
 
 export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } = {}) {
   const el = {
+    shell: document.querySelector(".app-shell"),
     screen: document.querySelector("#game-screen"),
+    menu: document.querySelector("#menu"),
     open: document.querySelector("#open-game"),
     back: document.querySelector("#game-back"),
     courseView: document.querySelector("#game-course-view"),
     courseGrid: document.querySelector("#course-grid"),
+    rules: document.querySelector("#game-rules"),
     playView: document.querySelector("#game-play-view"),
     time: document.querySelector("#game-time"),
     timeBar: document.querySelector("#game-time-bar"),
-    plates: document.querySelector("#game-plates"),
+    goal: document.querySelector("#game-goal"),
     yen: document.querySelector("#game-yen"),
-    miss: document.querySelector("#game-miss"),
-    comboCell: document.querySelector("#game-combo-cell"),
     combo: document.querySelector("#game-combo"),
     lane: document.querySelector("#sushi-lane"),
     plate: document.querySelector("#sushi-plate"),
@@ -130,11 +122,8 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     resultHeadline: document.querySelector("#game-result-headline"),
     resultSummary: document.querySelector("#game-result-summary"),
     resultPlates: document.querySelector("#game-result-plates"),
-    resultKeys: document.querySelector("#game-result-keys"),
     resultMiss: document.querySelector("#game-result-miss"),
-    resultSpeed: document.querySelector("#game-result-speed"),
     resultBest: document.querySelector("#game-result-best"),
-    missedBox: document.querySelector("#game-missed"),
     missedList: document.querySelector("#game-missed-list"),
     retry: document.querySelector("#game-retry"),
     changeCourse: document.querySelector("#game-change-course"),
@@ -142,27 +131,11 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
   };
   if (!el.screen || !el.open) return;
 
-  let records = { best: {} };
-  try {
-    const stored = JSON.parse(localStorage.getItem(RECORDS_KEY));
-    if (stored && typeof stored.best === "object") records = { best: { ...stored.best } };
-  } catch {
-    // Records simply start fresh when storage is unavailable.
-  }
-
-  function saveRecords() {
-    try {
-      localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
-    } catch {
-      // Keep in-memory records when storage is unavailable.
-    }
-  }
-
+  const records = { best: { ...load(RECORDS_KEY).best } };
   let state = "idle"; // idle | countdown | playing | over
-  let lastCourse = null;
-  let picker = null;
   let run = null;
-  let plateWidth = 110;
+  let laneWidth = 0;
+  let plateWidth = 0;
   let floatTimer = 0;
   let imeTimer = 0;
 
@@ -179,92 +152,92 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     window.cancelAnimationFrame(run.rafId);
     for (const id of run.timers) window.clearTimeout(id);
     run.timers.clear();
+    window.clearTimeout(floatTimer);
+    window.clearTimeout(imeTimer);
+    el.imeNote.hidden = true;
     el.plate.hidden = true;
     el.countdown.hidden = true;
     el.float.hidden = true;
   }
 
-  function showView(name) {
+  function showView(name, focusTarget) {
     el.courseView.hidden = name !== "course";
     el.playView.hidden = name !== "play";
     el.resultView.hidden = name !== "result";
+    el.back.textContent = name === "play" ? "コースに戻る" : "練習に戻る";
+    el.screen.scrollTop = 0;
+    focusTarget.focus({ preventScroll: true });
   }
 
-  function renderCourseCards() {
+  function showCourses() {
+    cleanupRun();
+    state = "idle";
+    run = null;
+    el.rules.open = false;
     el.courseGrid.replaceChildren();
     for (const course of COURSES) {
-      const best = records.best[course.id];
+      const best = Number(records.best[course.id]);
       const button = document.createElement("button");
       button.type = "button";
       button.className = "course-card";
       button.innerHTML = `
         <span class="course-name">${course.label}</span>
-        <strong class="course-price">${course.price.toLocaleString("ja-JP")}<small>円</small></strong>
-        <span class="course-spec">${course.seconds}秒 · ${course.band}</span>
-        <span class="course-tagline">${course.tagline}</span>
-        <span class="course-best">${best ? `自己ベスト ${formatYen(best)}` : "未挑戦"}</span>`;
+        <strong class="course-price">${formatYen(course.price)}</strong>
+        <span class="course-band">${course.band}</span>
+        <span class="course-duration">${course.seconds}秒</span>
+        ${best > 0 ? `<span class="course-best">自己ベスト ${formatYen(best)}</span>` : ""}`;
       button.addEventListener("click", () => startRun(course));
       el.courseGrid.append(button);
     }
+    showView("course", el.courseView.querySelector("h2"));
   }
 
   function openScreen() {
+    el.shell.inert = true;
     el.screen.hidden = false;
     document.body.classList.add("is-game-open");
-    renderCourseCards();
-    showView("course");
-    state = "idle";
+    showCourses();
   }
 
   function closeScreen() {
+    if (el.screen.hidden) return;
     cleanupRun();
     state = "idle";
+    run = null;
     el.screen.hidden = true;
+    el.shell.inert = false;
     document.body.classList.remove("is-game-open");
+    el.open.focus({ preventScroll: true });
+    if (document.activeElement !== el.open) el.menu.focus({ preventScroll: true });
     onClose?.();
   }
 
   function backAction() {
-    if (state === "countdown" || state === "playing") {
-      cleanupRun();
-      state = "idle";
-      renderCourseCards();
-      showView("course");
-      return;
-    }
-    if (!el.resultView.hidden) {
-      state = "idle";
-      renderCourseCards();
-      showView("course");
-      return;
-    }
-    closeScreen();
+    if (!el.playView.hidden) showCourses();
+    else closeScreen();
   }
 
   function resetHud(course) {
     el.time.textContent = course.seconds.toFixed(1);
     el.timeBar.style.width = "100%";
     el.timeBar.classList.remove("is-low");
-    el.plates.textContent = "0";
+    el.goal.textContent = formatYen(course.price);
     el.yen.textContent = formatYen(0);
-    el.miss.textContent = "0";
-    el.comboCell.hidden = true;
+    updateCombo();
     el.letters.replaceChildren();
-    el.meaning.textContent = "よーい…";
+    el.meaning.textContent = "";
     el.plate.hidden = true;
     el.float.hidden = true;
   }
 
   function startRun(course) {
     cleanupRun();
-    lastCourse = course;
-    picker = createPicker(courseWords(words, course));
     run = {
       course,
+      picker: createPicker(courseWords(words, course)),
       eaten: 0,
       plates: 0,
       miss: 0,
-      correctKeys: 0,
       streak: 0,
       missed: new Map(),
       word: null,
@@ -278,21 +251,18 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
       timers: new Set(),
     };
     state = "countdown";
-    showView("play");
     resetHud(course);
     el.keyInput.value = "";
-    el.keyInput.focus({ preventScroll: true });
+    showView("play", el.keyInput);
 
     const steps = ["3", "2", "1", "スタート！"];
     el.countdown.hidden = false;
-    steps.forEach((step, index) => {
-      after(index * 620, () => {
-        el.countdownNumber.textContent = step;
-        el.countdownNumber.classList.remove("is-pop");
-        void el.countdownNumber.offsetWidth;
-        el.countdownNumber.classList.add("is-pop");
+    el.countdownNumber.textContent = steps[0];
+    for (let i = 1; i < steps.length; i++) {
+      after(i * 620, () => {
+        el.countdownNumber.textContent = steps[i];
       });
-    });
+    }
     after(steps.length * 620, () => {
       el.countdown.hidden = true;
       beginPlay();
@@ -305,11 +275,10 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     run.endAt = now + run.course.seconds * 1000;
     nextWord(now);
     run.rafId = window.requestAnimationFrame(frame);
-    el.keyInput.focus({ preventScroll: true });
   }
 
   function nextWord(now) {
-    const entry = picker();
+    const entry = run.picker();
     run.word = entry;
     run.typed = 0;
     run.wordHadMiss = false;
@@ -321,8 +290,6 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     el.plateEmoji.textContent = tier.emoji;
     el.platePrice.textContent = `${tier.price}円`;
     el.plate.hidden = false;
-    positionPlate(0);
-    plateWidth = el.plate.offsetWidth || plateWidth;
 
     el.letters.replaceChildren();
     [...entry.word].forEach((letter, index) => {
@@ -332,19 +299,26 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
       el.letters.append(cell);
     });
     el.meaning.textContent = entry.meaning;
+    measureLane();
+    positionPlate(0);
+  }
+
+  function measureLane() {
+    if (el.plate.hidden) return;
+    laneWidth = el.lane.clientWidth;
+    plateWidth = el.plate.offsetWidth;
   }
 
   function positionPlate(progress) {
-    const laneWidth = el.lane.clientWidth;
-    const x = laneWidth - progress * (laneWidth + plateWidth);
-    run.plateX = x;
-    el.plate.style.left = `${x}px`;
-    el.plate.classList.toggle("is-hurry", progress > 0.72);
+    run.plateX = laneWidth - progress * (laneWidth + plateWidth);
+    el.plate.style.translate = `${run.plateX}px`;
   }
 
   function renderTime(remainMs) {
+    const seconds = (remainMs / 1000).toFixed(1);
+    if (el.time.textContent === seconds) return;
     const total = run.course.seconds * 1000;
-    el.time.textContent = (remainMs / 1000).toFixed(1);
+    el.time.textContent = seconds;
     el.timeBar.style.width = `${(remainMs / total) * 100}%`;
     el.timeBar.classList.toggle("is-low", remainMs <= 10000);
   }
@@ -368,21 +342,13 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     run.rafId = window.requestAnimationFrame(frame);
   }
 
-  function updateHud() {
-    el.plates.textContent = String(run.plates);
-    el.yen.textContent = formatYen(run.eaten);
-    el.miss.textContent = String(run.miss);
-  }
-
   function updateCombo() {
-    el.comboCell.hidden = run.streak < 2;
     el.combo.textContent = `${run.streak}皿`;
   }
 
-  function floatText(text, kind) {
+  function floatText(text, kind = "") {
     el.float.textContent = text;
     el.float.className = `float-score ${kind}`;
-    const laneWidth = el.lane.clientWidth;
     el.float.style.left = `${Math.min(Math.max(run.plateX, 12), laneWidth - 120)}px`;
     el.float.hidden = false;
     void el.float.offsetWidth;
@@ -406,18 +372,17 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
       run.streak = 0;
     }
     run.eaten += gain;
-    updateHud();
+    el.yen.textContent = formatYen(run.eaten);
     updateCombo();
-    floatText(gain > tier.price ? `+${gain}円 コンボ！` : `+${gain}円`, "is-gain");
-    onWordEaten?.(entry);
+    floatText(`+${gain}円`);
 
-    el.plate.classList.remove("is-hurry");
     el.plate.classList.add("is-eaten");
     after(340, () => {
       el.plate.classList.remove("is-eaten");
       el.plate.hidden = true;
       if (state === "playing") nextWord(performance.now());
     });
+    onWordEaten?.(entry);
   }
 
   function escapePlate() {
@@ -426,7 +391,7 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     run.missed.set(entry.id, entry);
     run.streak = 0;
     updateCombo();
-    floatText(`${entry.word} …逃した`, "is-lost");
+    floatText("取り逃し", "is-lost");
     el.plate.hidden = true;
     after(180, () => {
       if (state === "playing") nextWord(performance.now());
@@ -443,7 +408,6 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
       cells[run.typed]?.classList.remove("is-current", "is-miss");
       cells[run.typed]?.classList.add("is-done");
       run.typed += 1;
-      run.correctKeys += 1;
       if (run.typed === target.length) {
         eatPlate();
       } else {
@@ -453,17 +417,8 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
       run.miss += 1;
       run.wordHadMiss = true;
       run.streak = 0;
-      updateHud();
       updateCombo();
-      const current = cells[run.typed];
-      if (current) {
-        current.classList.remove("is-miss");
-        void current.offsetWidth;
-        current.classList.add("is-miss");
-      }
-      el.letters.classList.remove("is-shake");
-      void el.letters.offsetWidth;
-      el.letters.classList.add("is-shake");
+      cells[run.typed]?.classList.add("is-miss");
     }
   }
 
@@ -471,38 +426,24 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     state = "over";
     cleanupRun();
     const { course } = run;
-    const settle = settleCourse(run.eaten, course.price);
-    el.resultHeadline.innerHTML = settle.gained
-      ? settle.diff === 0
-        ? "ぴったり、<em>元通り</em>。"
-        : `${formatYen(settle.diff)}分、<em>お得</em>！`
-      : `${formatYen(-settle.diff)}分の<em>お勉強代</em>…`;
-    el.resultSummary.textContent =
-      `${course.label}（${formatYen(course.price)}）で ${run.plates}皿・${formatYen(run.eaten)}分を完食。${settle.comment}`;
+    const { diff } = settleCourse(run.eaten, course.price);
+    el.resultHeadline.textContent =
+      diff < 0 ? "目標まであと" : diff === 0 ? "目標を達成" : "目標を超えた金額";
+    el.resultSummary.textContent = formatYen(diff === 0 ? run.eaten : Math.abs(diff));
     el.resultPlates.textContent = String(run.plates);
-    el.resultKeys.textContent = String(run.correctKeys);
     el.resultMiss.textContent = String(run.miss);
-    el.resultSpeed.innerHTML = `${(run.correctKeys / course.seconds).toFixed(1)}<small>キー/秒</small>`;
 
     const previousBest = Number(records.best[course.id]) || 0;
     const isNewBest = run.eaten > previousBest;
     if (isNewBest) {
       records.best[course.id] = run.eaten;
-      saveRecords();
+      save(RECORDS_KEY, records);
     }
     el.resultBest.hidden = !isNewBest || run.eaten === 0;
 
     const missed = [...run.missed.values()];
-    el.missedList.replaceChildren();
-    for (const entry of missed) {
-      const chip = document.createElement("span");
-      chip.textContent = `${entry.word}（${entry.meaning}）`;
-      el.missedList.append(chip);
-    }
-    el.missedBox.hidden = missed.length === 0;
-    el.reviewMissed.disabled = missed.length === 0;
-    el.reviewMissed.textContent = missed.length ? `逃した${missed.length}語を復習` : "逃した単語なし！";
-    showView("result");
+    renderReview(el.missedList, missed, el.reviewMissed, el.retry);
+    showView("result", el.resultHeadline);
   }
 
   function showImeNote() {
@@ -515,12 +456,8 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
 
   el.open.addEventListener("click", openScreen);
   el.back.addEventListener("click", backAction);
-  el.retry.addEventListener("click", () => lastCourse && startRun(lastCourse));
-  el.changeCourse.addEventListener("click", () => {
-    state = "idle";
-    renderCourseCards();
-    showView("course");
-  });
+  el.retry.addEventListener("click", () => startRun(run.course));
+  el.changeCourse.addEventListener("click", showCourses);
   el.reviewMissed.addEventListener("click", () => {
     const missed = run ? [...run.missed.values()] : [];
     if (!missed.length) return;
@@ -528,48 +465,43 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     onReviewRequest?.(missed);
   });
 
-  el.keyInput.addEventListener("beforeinput", (event) => {
-    if (event.inputType === "insertText" && event.data) {
-      event.preventDefault();
-      for (const char of event.data) handleChar(char);
-    } else if (event.inputType && event.inputType.startsWith("insertComposition")) {
-      showImeNote();
-    }
-  });
   el.keyInput.addEventListener("compositionstart", showImeNote);
   el.keyInput.addEventListener("compositionend", () => {
     el.keyInput.value = "";
   });
-  el.keyInput.addEventListener("input", () => {
+  el.keyInput.addEventListener("input", (event) => {
+    if (event.isComposing) return;
+    if (event.inputType === "insertText") {
+      for (const char of el.keyInput.value) handleChar(char);
+    }
     el.keyInput.value = "";
   });
 
   window.addEventListener("keydown", (event) => {
-    if (el.screen.hidden) return;
+    if (el.screen.hidden || event.defaultPrevented || event.isComposing) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      backAction();
+      if (event.repeat) return;
+      if (!el.courseView.hidden && el.rules.open) {
+        el.rules.open = false;
+        el.rules.querySelector("summary").focus();
+      } else {
+        backAction();
+      }
       return;
     }
-    if (state !== "playing") return;
-    if (event.key === " ") {
-      event.preventDefault();
-      return;
-    }
-    if (document.activeElement === el.keyInput) return;
-    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (state !== "playing" || document.activeElement === el.keyInput) return;
+    if (/^[a-z]$/i.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       handleChar(event.key);
       el.keyInput.focus({ preventScroll: true });
     }
   });
 
-  el.playView.addEventListener("pointerdown", () => {
-    if (state === "playing" || state === "countdown") {
-      window.setTimeout(() => el.keyInput.focus({ preventScroll: true }), 0);
-    }
+  el.playView.addEventListener("click", () => {
+    el.keyInput.focus({ preventScroll: true });
   });
-  window.addEventListener("focus", () => {
-    if (!el.screen.hidden && state === "playing") el.keyInput.focus({ preventScroll: true });
-  });
+  window.addEventListener("resize", measureLane);
+
+  return closeScreen;
 }

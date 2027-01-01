@@ -24,3 +24,15 @@ test("GitHub Pages公開ワークフローがdistを配信する", async () => {
   assert.match(workflow, /path: dist/);
   assert.match(workflow, /actions\/deploy-pages@v4/);
 });
+
+test("Pagesのサブディレクトリ内からスタイルとスクリプトを読み込める", async () => {
+  const html = await readFile(new URL("index.html", root), "utf8");
+  const page = new URL("https://ryuya-dot-com.github.io/English_Sushi/");
+  const css = html.match(/<link rel="stylesheet" href="([^"]+)"/)?.[1];
+  const js = html.match(/<script type="module" src="([^"]+)"/)?.[1];
+  for (const file of [css, js]) {
+    assert.ok(file);
+    assert.ok(new URL(file, page).href.startsWith(page.href));
+    assert.ok((await readFile(new URL(file, root))).length);
+  }
+});

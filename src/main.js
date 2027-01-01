@@ -1,139 +1,59 @@
-import "./style.css";
 import { CATEGORY_LABELS, WORDS } from "./words.js";
-import { setupSushiGame } from "./game.js";
+import { createPicker, setupSushiGame } from "./game.js";
+import { renderReview } from "./review.js";
+import { readSettings } from "./settings.js";
+import { load, save } from "./storage.js";
 
 const STORAGE_KEY = "typebloom-b1-progress-v1";
 const SETTINGS_KEY = "typebloom-b1-settings-v1";
+const study = document.querySelector("#study-view");
+const result = document.querySelector("#result-view");
+const records = document.querySelector("#records-view");
+const navigation = document.querySelector("#navigation");
+const menu = document.querySelector("#menu");
+const options = document.querySelector("#settings");
+const category = document.querySelector("#category-select");
+const lengthSelect = document.querySelector("#length-select");
+const modes = document.querySelector("#mode-control");
+const target = document.querySelector("#target-word");
+const input = document.querySelector("#typing-input");
+const feedback = document.querySelector("#typing-feedback");
+const speak = document.querySelector("#speak-word");
+const hint = document.querySelector("#show-hint");
+const skip = document.querySelector("#skip-word");
+const progress = document.querySelector("#session-progress");
+const review = document.querySelector("#review-mistakes");
+const retry = document.querySelector("#start-again");
+const reset = document.querySelector("#reset");
+const recordStatus = document.querySelector("#record-status");
 
-const elements = {
-  form: document.querySelector("#typing-form"),
-  input: document.querySelector("#typing-input"),
-  feedback: document.querySelector("#typing-feedback"),
-  target: document.querySelector("#target-word"),
-  pronunciation: document.querySelector("#pronunciation"),
-  meaning: document.querySelector("#word-meaning"),
-  example: document.querySelector("#word-example"),
-  category: document.querySelector("#word-category"),
-  promptLabel: document.querySelector("#prompt-label"),
-  showHint: document.querySelector("#show-hint"),
-  speak: document.querySelector("#speak-word"),
-  skip: document.querySelector("#skip-word"),
-  modeControl: document.querySelector("#mode-control"),
-  categorySelect: document.querySelector("#category-select"),
-  lengthSelect: document.querySelector("#length-select"),
-  currentNumber: document.querySelector("#current-number"),
-  sessionTotal: document.querySelector("#session-total"),
-  progress: document.querySelector("#session-progress"),
-  progressTrack: document.querySelector(".progress-track"),
-  letterGuide: document.querySelector("#letter-guide"),
-  accuracy: document.querySelector("#accuracy-stat"),
-  wpm: document.querySelector("#wpm-stat"),
-  streak: document.querySelector("#streak-stat"),
-  learned: document.querySelector("#learned-stat"),
-  dailyStreak: document.querySelector("#daily-streak"),
-  dailyWordCount: document.querySelector("#daily-word-count"),
-  dailyGoalProgress: document.querySelector("#daily-goal-progress"),
-  dailyGoalTrack: document.querySelector(".goal-track"),
-  weekDots: document.querySelector("#week-dots"),
-  reset: document.querySelector("#reset-progress"),
-  resultDialog: document.querySelector("#result-dialog"),
-  closeResult: document.querySelector("#close-result"),
-  resultCorrect: document.querySelector("#result-correct"),
-  resultTotal: document.querySelector("#result-total"),
-  resultAccuracy: document.querySelector("#result-accuracy"),
-  resultWpm: document.querySelector("#result-wpm"),
-  resultStreak: document.querySelector("#result-streak"),
-  resultMessage: document.querySelector("#result-message"),
-  resultMistakes: document.querySelector("#result-mistakes"),
-  resultMistakeList: document.querySelector("#result-mistake-list"),
-  startAgain: document.querySelector("#start-again"),
-  reviewMistakes: document.querySelector("#review-mistakes"),
-  toast: document.querySelector("#toast"),
-};
-
-const initialProgress = {
-  mastered: [],
-  bestStreak: 0,
-  totalWords: 0,
-  sessions: 0,
-  activityDates: [],
-  dailyCounts: {},
-};
-
-function readJSON(key, fallback) {
-  try {
-    const value = localStorage.getItem(key);
-    return value ? { ...fallback, ...JSON.parse(value) } : { ...fallback };
-  } catch {
-    return { ...fallback };
-  }
+function loadProgress() {
+  const data = load(STORAGE_KEY);
+  return {
+    ...data,
+    mastered: Array.isArray(data.mastered) ? data.mastered : [],
+    bestStreak: Number(data.bestStreak) || 0,
+    activityDates: Array.isArray(data.activityDates) ? data.activityDates : [],
+    dailyCounts: data.dailyCounts && typeof data.dailyCounts === "object" ? data.dailyCounts : {},
+  };
 }
 
-let progressData = readJSON(STORAGE_KEY, initialProgress);
-progressData.mastered = Array.isArray(progressData.mastered) ? progressData.mastered : [];
-progressData.activityDates = Array.isArray(progressData.activityDates) ? progressData.activityDates : [];
-progressData.dailyCounts = progressData.dailyCounts && typeof progressData.dailyCounts === "object"
-  ? progressData.dailyCounts
-  : {};
-let settings = readJSON(SETTINGS_KEY, {
-  mode: "practice",
-  category: "all",
-  length: 10,
-});
-
-let queue = [];
-let currentIndex = 0;
-let sessionCorrect = 0;
-let sessionStreak = 0;
-let sessionBestStreak = 0;
-let typedCharacters = 0;
-let matchedCharacters = 0;
-let completedCharacters = 0;
-let startedAt = null;
-let currentHadMistake = false;
-let currentWrongAttempts = 0;
-let hintLevel = 0;
-let transitioning = false;
-let sessionMistakes = new Set();
-let lastMistakeIds = [];
-let toastTimer = null;
-
-function saveProgress() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(progressData));
-  } catch {
-    // Storage can be unavailable in strict privacy modes; the lesson still works.
-  }
-}
-
-function saveSettings() {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  } catch {
-    // Keep the current in-memory setting when storage is unavailable.
-  }
-}
-
-function shuffle(items) {
-  const output = [...items];
-  for (let index = output.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [output[index], output[swapIndex]] = [output[swapIndex], output[index]];
-  }
-  return output;
-}
-
-function makeQueue(pool, count) {
-  const result = [];
-  while (result.length < count) {
-    const batch = shuffle(pool);
-    if (result.length && batch.length > 1 && result.at(-1).id === batch[0].id) {
-      [batch[0], batch[1]] = [batch[1], batch[0]];
-    }
-    result.push(...batch);
-  }
-  return result.slice(0, count);
-}
+let progressData = loadProgress();
+let settings = readSettings(location.search, load(SETTINGS_KEY));
+let queue;
+let index;
+let reviewing;
+let correct;
+let streak;
+let bestStreak;
+let typed;
+let matched;
+let completed;
+let startedAt;
+let mistakes;
+let wrongAttempts;
+let hintLevel;
+let nextTimer;
 
 function localDate(date = new Date()) {
   const year = date.getFullYear();
@@ -161,7 +81,7 @@ function calculateDailyStreak() {
   return streak;
 }
 
-function recordDailyWord() {
+function recordWord() {
   const today = localDate();
   if (!progressData.activityDates.includes(today)) {
     progressData.activityDates.push(today);
@@ -172,464 +92,305 @@ function recordDailyWord() {
   progressData.dailyCounts = Object.fromEntries(
     recentDates.map((date) => [date, progressData.dailyCounts[date]]),
   );
+  save(STORAGE_KEY, progressData);
 }
 
-function currentWord() {
-  return queue[currentIndex];
+function closeMenus() {
+  menu.setAttribute("aria-expanded", "false");
+  options.open = false;
 }
 
-function makeExampleMarkup(word, hidden) {
-  const index = word.example.toLowerCase().indexOf(word.word.toLowerCase());
-  if (index === -1) return word.example;
-  const before = word.example.slice(0, index);
-  const match = word.example.slice(index, index + word.word.length);
-  const after = word.example.slice(index + word.word.length);
-  return hidden
-    ? `${before}<strong>${"_".repeat(Math.max(5, word.word.length))}</strong>${after}`
-    : `${before}<strong>${match}</strong>${after}`;
+function focusInput() {
+  if (matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
 }
 
-function maskedWordText(word, level = 0) {
-  return [...word]
-    .map((letter, index) => {
-      if (level > 0 && (index === 0 || index === word.length - 1)) return letter;
-      return "•";
-    })
-    .join(" ");
+function showView(view) {
+  closeMenus();
+  study.hidden = view !== study;
+  result.hidden = view !== result;
+  records.hidden = view !== records;
+  navigation.hidden = view !== study;
+  window.scrollTo(0, 0);
+  if (view === study) focusInput();
+  else view.querySelector("h1").focus({ preventScroll: true });
 }
 
-function renderLetterGuide() {
-  const word = currentWord();
-  if (!word) return;
-  const typed = elements.input.value.trim().toLowerCase();
-  const revealLetters = settings.mode === "practice" || hintLevel >= 2;
-  elements.letterGuide.replaceChildren();
-
-  [...word.word].forEach((letter, index) => {
-    const cell = document.createElement("span");
-    const showHintLetter = hintLevel === 1 && (index === 0 || index === word.word.length - 1);
-    cell.textContent = revealLetters || showHintLetter ? letter : "•";
-
-    if (typed[index]) {
-      if (revealLetters) {
-        cell.classList.add(typed[index] === letter ? "is-match" : "is-mismatch");
-      } else {
-        cell.classList.add("is-filled");
-      }
-    } else if (index === typed.length) {
-      cell.classList.add("is-current");
-    }
-    elements.letterGuide.append(cell);
-  });
+function showRecords() {
+  document.querySelector("#learned-stat").textContent = `${progressData.mastered.length} / ${WORDS.length}語`;
+  document.querySelector("#daily-word-count").textContent = `${progressData.dailyCounts[localDate()] || 0}語`;
+  document.querySelector("#daily-streak").textContent = `${calculateDailyStreak()}日`;
+  document.querySelector("#best-streak").textContent = `${progressData.bestStreak}語`;
+  reset.open = false;
+  reset.hidden = !progressData.activityDates.length && !progressData.mastered.length && !progressData.bestStreak;
+  recordStatus.textContent = "";
+  showView(records);
 }
 
-function setFeedback(message, type = "neutral") {
-  elements.feedback.textContent = message;
-  elements.feedback.classList.toggle("is-success", type === "success");
-  elements.feedback.classList.toggle("is-error", type === "error");
+function setFeedback(text = "", error = false) {
+  feedback.textContent = text;
+  input.setAttribute("aria-invalid", String(error));
 }
 
-function getAccuracy() {
-  if (!typedCharacters) return 100;
-  return Math.round((matchedCharacters / typedCharacters) * 100);
-}
-
-function getWpm() {
-  if (!startedAt || completedCharacters === 0) return 0;
-  const minutes = Math.max((Date.now() - startedAt) / 60000, 1 / 60);
-  return Math.round(completedCharacters / 5 / minutes);
-}
-
-function renderWeek() {
-  const studied = new Set(progressData.activityDates);
-  const labels = ["日", "月", "火", "水", "木", "金", "土"];
-  elements.weekDots.replaceChildren();
-
-  for (let offset = -6; offset <= 0; offset += 1) {
-    const date = shiftDate(new Date(), offset);
-    const dot = document.createElement("span");
-    dot.className = `week-dot${studied.has(localDate(date)) ? " is-done" : ""}`;
-    dot.textContent = labels[date.getDay()];
-    dot.title = `${localDate(date)}${studied.has(localDate(date)) ? "：学習済み" : ""}`;
-    elements.weekDots.append(dot);
-  }
-}
-
-function renderStats() {
-  const todayCount = Number(progressData.dailyCounts[localDate()]) || 0;
-  const dailyPercent = Math.min((todayCount / 10) * 100, 100);
-  elements.accuracy.innerHTML = `${getAccuracy()}<small>%</small>`;
-  elements.wpm.textContent = String(getWpm());
-  elements.streak.textContent = String(sessionStreak);
-  elements.learned.textContent = String(progressData.mastered.length);
-  elements.dailyStreak.textContent = String(calculateDailyStreak());
-  elements.dailyWordCount.textContent = String(todayCount);
-  elements.dailyGoalProgress.style.width = `${dailyPercent}%`;
-  elements.dailyGoalTrack.setAttribute("aria-valuenow", String(Math.min(todayCount, 10)));
-  renderWeek();
-}
-
-function revealCurrentWord() {
-  const word = currentWord();
-  hintLevel = 2;
-  elements.target.textContent = word.word;
-  elements.target.classList.remove("is-masked-word");
-  elements.target.setAttribute("aria-label", word.word);
-  elements.speak.hidden = false;
-  elements.pronunciation.textContent = word.phonetic;
-  elements.example.innerHTML = makeExampleMarkup(word, false);
-  elements.showHint.classList.add("is-hidden");
-  renderLetterGuide();
+function renderPrompt() {
+  const entry = queue[index];
+  const hidden = settings.mode === "challenge" && hintLevel < 2;
+  const word = entry.word;
+  const blank = hintLevel === 1
+    ? word[0] + "_".repeat(word.length - 2) + word.at(-1)
+    : "_".repeat(word.length);
+  document.querySelector("#word-stage").classList.toggle("challenge", hidden);
+  target.lang = hidden ? "ja" : "en";
+  target.textContent = hidden ? entry.meaning : word;
+  document.querySelector("#audio").hidden = hidden;
+  document.querySelector("#pronunciation").textContent = hidden ? "" : entry.phonetic;
+  document.querySelector("#word-meaning").textContent = hidden ? "" : entry.meaning;
+  document.querySelector("#word-example").textContent = hidden
+    ? entry.example.replace(new RegExp(word, "i"), blank)
+    : entry.example;
+  hint.hidden = !hidden;
+  hint.textContent = hintLevel ? "答えを見る" : "最初と最後の文字を見る";
 }
 
 function renderWord() {
-  const word = currentWord();
-  if (!word) return;
-
-  const challenge = settings.mode === "challenge";
-  currentWrongAttempts = 0;
+  nextTimer = null;
+  navigation.inert = false;
+  input.readOnly = false;
+  input.value = "";
+  wrongAttempts = 0;
   hintLevel = 0;
-  elements.target.textContent = challenge ? maskedWordText(word.word) : word.word;
-  elements.target.classList.toggle("is-masked-word", challenge);
-  elements.target.setAttribute(
-    "aria-label",
-    challenge ? `${word.word.length}文字の英単語` : word.word,
-  );
-  elements.speak.hidden = challenge;
-  elements.pronunciation.textContent = challenge ? "つづりを思い出して入力" : word.phonetic;
-  elements.meaning.textContent = word.meaning;
-  elements.example.innerHTML = makeExampleMarkup(word, challenge);
-  elements.category.textContent = CATEGORY_LABELS[word.category];
-  elements.promptLabel.textContent = challenge ? "日本語の意味に合う単語は？" : "この単語を入力";
-  elements.showHint.classList.toggle("is-hidden", !challenge);
-  elements.showHint.textContent = "1文字ヒントを見る";
-  elements.currentNumber.textContent = String(currentIndex + 1).padStart(2, "0");
-  elements.sessionTotal.textContent = String(queue.length);
-  elements.progress.style.width = `${((currentIndex + 1) / queue.length) * 100}%`;
-  elements.progressTrack.setAttribute("aria-valuemax", String(queue.length));
-  elements.progressTrack.setAttribute("aria-valuenow", String(currentIndex + 1));
-  elements.input.value = "";
-  elements.input.disabled = false;
-  elements.input.classList.remove("is-correct", "is-wrong");
-  elements.input.setAttribute("aria-label", challenge ? "英単語の答え" : `${word.word}を入力`);
-  currentHadMistake = false;
-  transitioning = false;
-  renderLetterGuide();
-  setFeedback("単語を入力して Enter");
-  window.setTimeout(() => elements.input.focus({ preventScroll: true }), 30);
+  setFeedback();
+  renderPrompt();
+  document.querySelector("#current-number").textContent = index + 1;
+  document.querySelector("#session-total").textContent = queue.length;
+  progress.max = queue.length;
+  progress.value = index + 1;
 }
 
-function updateModeButtons() {
-  elements.modeControl.querySelectorAll("button").forEach((button) => {
-    const active = button.dataset.mode === settings.mode;
-    button.classList.toggle("is-active", active);
-    button.setAttribute("aria-pressed", String(active));
-  });
-}
-
-function startSession(customWords = null) {
-  if (elements.resultDialog.open) elements.resultDialog.close();
+function startSession(customWords) {
+  clearTimeout(nextTimer);
+  reviewing = !!customWords;
   const pool = customWords ?? WORDS.filter(
-    (word) => settings.category === "all" || word.category === settings.category,
+    (entry) => settings.category === "all" || entry.category === settings.category,
   );
-  const count = customWords ? customWords.length : Number(settings.length);
-  queue = makeQueue(pool, count);
-  currentIndex = 0;
-  sessionCorrect = 0;
-  sessionStreak = 0;
-  sessionBestStreak = 0;
-  typedCharacters = 0;
-  matchedCharacters = 0;
-  completedCharacters = 0;
+  queue = Array.from({ length: reviewing ? pool.length : settings.length }, createPicker(pool));
+  index = correct = streak = bestStreak = typed = matched = completed = 0;
   startedAt = null;
-  currentHadMistake = false;
-  transitioning = false;
-  sessionMistakes = new Set();
+  mistakes = new Set();
+  document.querySelector("#study-options").hidden = reviewing;
+  document.querySelector("#review-options").hidden = !reviewing;
   renderWord();
-  renderStats();
-}
-
-function showToast(message) {
-  window.clearTimeout(toastTimer);
-  elements.toast.textContent = message;
-  elements.toast.classList.add("is-visible");
-  toastTimer = window.setTimeout(() => elements.toast.classList.remove("is-visible"), 2600);
-}
-
-function countMatchingCharacters(answer, target) {
-  let matches = 0;
-  for (let index = 0; index < answer.length; index += 1) {
-    if (answer[index] === target[index]) matches += 1;
-  }
-  return matches;
-}
-
-function goToNextWord() {
-  if (currentIndex >= queue.length - 1) {
-    finishSession();
-    return;
-  }
-  currentIndex += 1;
-  renderWord();
-}
-
-function handleCorrectAnswer(word) {
-  if (!currentHadMistake) sessionCorrect += 1;
-  sessionStreak += 1;
-  sessionBestStreak = Math.max(sessionBestStreak, sessionStreak);
-  progressData.bestStreak = Math.max(progressData.bestStreak, sessionStreak);
-  progressData.totalWords += 1;
-  if (!progressData.mastered.includes(word.id)) progressData.mastered.push(word.id);
-  completedCharacters += word.word.length;
-  recordDailyWord();
-  saveProgress();
-
-  revealCurrentWord();
-  elements.input.classList.add("is-correct");
-  elements.input.disabled = true;
-  setFeedback(`Correct! 「${word.meaning}」`, "success");
-  renderStats();
-
-  transitioning = true;
-  window.setTimeout(goToNextWord, 650);
-}
-
-function handleWrongAnswer(word, answer) {
-  currentHadMistake = true;
-  currentWrongAttempts += 1;
-  sessionStreak = 0;
-  sessionMistakes.add(word.id);
-  elements.input.classList.remove("is-correct");
-  elements.input.classList.add("is-wrong");
-  if (settings.mode === "challenge" && currentWrongAttempts < 2) {
-    setFeedback(`惜しい！ ${word.word.length}文字です。ヒントを使うこともできます`, "error");
-  } else {
-    if (settings.mode === "challenge") revealCurrentWord();
-    setFeedback(`${answer || "（未入力）"} → つづりを確認して、もう一度`, "error");
-  }
-  renderLetterGuide();
-  renderStats();
-  window.setTimeout(() => {
-    elements.input.classList.remove("is-wrong");
-    elements.input.select();
-  }, 260);
-}
-
-function submitAnswer(event) {
-  event.preventDefault();
-  if (transitioning) return;
-  const word = currentWord();
-  const answer = elements.input.value.trim().toLowerCase();
-  if (!answer) {
-    setFeedback("単語を入力してください", "error");
-    elements.input.focus();
-    return;
-  }
-  if (!startedAt) startedAt = Date.now();
-  typedCharacters += answer.length;
-  matchedCharacters += countMatchingCharacters(answer, word.word.toLowerCase());
-
-  if (answer === word.word.toLowerCase()) {
-    handleCorrectAnswer(word);
-  } else {
-    handleWrongAnswer(word, answer);
-  }
-}
-
-function skipWord() {
-  if (transitioning) return;
-  const word = currentWord();
-  currentHadMistake = true;
-  sessionStreak = 0;
-  sessionMistakes.add(word.id);
-  revealCurrentWord();
-  setFeedback(`${word.word} を復習リストに追加しました`, "error");
-  renderStats();
-  transitioning = true;
-  window.setTimeout(goToNextWord, 650);
+  showView(study);
 }
 
 function finishSession() {
-  transitioning = false;
-  lastMistakeIds = [...sessionMistakes];
-  progressData.sessions += 1;
-  saveProgress();
-  elements.resultCorrect.textContent = String(sessionCorrect);
-  elements.resultTotal.textContent = String(queue.length);
-  elements.resultAccuracy.textContent = `${getAccuracy()}%`;
-  elements.resultWpm.textContent = String(getWpm());
-  elements.resultStreak.textContent = String(sessionBestStreak);
-  const scoreRate = sessionCorrect / queue.length;
-  elements.resultMessage.textContent = scoreRate >= 0.9
-    ? "すばらしい精度です。次はチャレンジモードで定着を確かめましょう。"
-    : scoreRate >= 0.7
-      ? "いいリズムです。迷った単語をもう一度入力すると記憶が安定します。"
-      : "まずは正確さを優先しましょう。間違い語だけの短い復習がおすすめです。";
-  elements.resultMistakeList.replaceChildren();
-  for (const id of lastMistakeIds) {
-    const word = WORDS.find((entry) => entry.id === id);
-    if (!word) continue;
-    const chip = document.createElement("span");
-    chip.textContent = word.word;
-    elements.resultMistakeList.append(chip);
+  nextTimer = null;
+  document.querySelector("#result-title").textContent = reviewing ? "復習の結果" : "練習の結果";
+  document.querySelector("#result-correct").textContent = correct;
+  document.querySelector("#result-total").textContent = queue.length;
+  const metrics = document.querySelector("#metrics");
+  metrics.hidden = !typed;
+  metrics.open = false;
+  if (typed) {
+    const minutes = Math.max((Date.now() - startedAt) / 60000, 1 / 60);
+    document.querySelector("#result-accuracy").textContent = `${Math.round(matched / typed * 100)}%`;
+    document.querySelector("#result-wpm").textContent = `${Math.round(completed / 5 / minutes)}語`;
+    document.querySelector("#result-streak").textContent = `${bestStreak}語`;
   }
-  elements.resultMistakes.hidden = lastMistakeIds.length === 0;
-  elements.reviewMistakes.disabled = lastMistakeIds.length === 0;
-  elements.reviewMistakes.textContent = lastMistakeIds.length
-    ? `間違い${lastMistakeIds.length}語を復習`
-    : "間違いなし！";
-  elements.resultDialog.showModal();
+  retry.textContent = reviewing ? "練習に戻る" : "もう一度練習する";
+  renderReview(document.querySelector("#result-mistake-list"), [...mistakes], review, retry);
+  showView(result);
 }
 
-function reviewLastMistakes() {
-  const reviewWords = lastMistakeIds
-    .map((id) => WORDS.find((word) => word.id === id))
-    .filter(Boolean);
-  if (!reviewWords.length) return;
-  startSession(reviewWords);
+function advance(message) {
+  input.readOnly = true;
+  navigation.inert = true;
+  hintLevel = 2;
+  renderPrompt();
+  setFeedback(message);
+  nextTimer = window.setTimeout(() => {
+    if (++index === queue.length) {
+      finishSession();
+    } else {
+      renderWord();
+      if (!options.open) focusInput();
+    }
+  }, 650);
 }
 
-function speakCurrentWord() {
-  if (!("speechSynthesis" in window)) {
-    showToast("このブラウザでは音声再生を利用できません");
+function markForReview() {
+  mistakes.add(queue[index]);
+  streak = 0;
+}
+
+document.querySelector("#typing-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (nextTimer || study.hidden) return;
+  const entry = queue[index];
+  const answer = input.value.trim().toLowerCase();
+  if (!answer) {
+    setFeedback("英単語を入力してください", true);
+    input.focus();
     return;
   }
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(currentWord().word);
+  startedAt ??= Date.now();
+  typed += answer.length;
+  for (let i = 0; i < answer.length; i++) {
+    if (answer[i] === entry.word[i]) matched++;
+  }
+  if (answer !== entry.word) {
+    markForReview();
+    wrongAttempts++;
+    if (wrongAttempts === 2 && settings.mode === "challenge") {
+      hintLevel = 2;
+      renderPrompt();
+    }
+    setFeedback("つづりを確認してください", true);
+    input.focus();
+    input.select();
+    return;
+  }
+  if (!wrongAttempts && !hintLevel) {
+    correct++;
+    streak++;
+    bestStreak = Math.max(bestStreak, streak);
+    progressData.bestStreak = Math.max(progressData.bestStreak, streak);
+  }
+  if (!progressData.mastered.includes(entry.id)) progressData.mastered.push(entry.id);
+  completed += entry.word.length;
+  recordWord();
+  advance("正解");
+});
+
+input.addEventListener("input", () => {
+  if (input.value) startedAt ??= Date.now();
+  setFeedback();
+});
+
+skip.addEventListener("click", () => {
+  if (nextTimer || study.hidden) return;
+  markForReview();
+  advance("復習に追加しました");
+});
+
+hint.addEventListener("click", () => {
+  markForReview();
+  hintLevel++;
+  renderPrompt();
+  setFeedback();
+  input.focus();
+});
+
+speak.hidden = !("speechSynthesis" in window && "SpeechSynthesisUtterance" in window);
+speak.addEventListener("click", () => {
+  const entry = queue[index];
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(entry.word);
   utterance.lang = "en-GB";
   utterance.rate = 0.82;
-  const voice = window.speechSynthesis
-    .getVoices()
-    .find((candidate) => candidate.lang.startsWith("en-GB") || candidate.lang.startsWith("en-US"));
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((item) => item.lang === "en-GB") ?? voices.find((item) => item.lang === "en-US");
   if (voice) utterance.voice = voice;
-  window.speechSynthesis.speak(utterance);
+  utterance.onerror = ({ error }) => {
+    if (queue[index] === entry && !["interrupted", "canceled"].includes(error)) {
+      setFeedback("発音を再生できませんでした");
+    }
+  };
+  speechSynthesis.speak(utterance);
+});
+
+function applySettings(push = false) {
+  const url = new URL(location.href);
+  for (const [key, value] of Object.entries(settings)) url.searchParams.set(key, value);
+  if (push) history.pushState(null, "", url);
+  else history.replaceState(null, "", url);
+  save(SETTINGS_KEY, settings);
+  for (const button of modes.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === settings.mode));
+  }
+  category.value = settings.category;
+  lengthSelect.value = settings.length;
+  startSession();
 }
 
-elements.form.addEventListener("submit", submitAnswer);
-elements.skip.addEventListener("click", skipWord);
-elements.speak.addEventListener("click", speakCurrentWord);
-
-elements.input.addEventListener("input", () => {
-  if (!startedAt && elements.input.value) startedAt = Date.now();
-  elements.input.classList.remove("is-wrong");
-  const value = elements.input.value.trim().toLowerCase();
-  const target = currentWord().word.toLowerCase();
-  renderLetterGuide();
-  if (!value) {
-    setFeedback("単語を入力して Enter");
-  } else if (settings.mode === "challenge" && hintLevel < 2) {
-    setFeedback(
-      value.length > target.length
-        ? `${target.length}文字の単語です`
-        : `${value.length} / ${target.length}文字を入力中`,
-      value.length > target.length ? "error" : "neutral",
-    );
-  } else if (target.startsWith(value)) {
-    setFeedback(value === target ? "Enterで判定します" : "いい調子。そのまま続けてください");
-  } else {
-    setFeedback("つづりが違うようです。落ち着いて確認しましょう", "error");
+for (const [value, label] of Object.entries(CATEGORY_LABELS)) {
+  category.add(new Option(label, value));
+}
+modes.addEventListener("click", (event) => {
+  const mode = event.target.dataset.mode;
+  if (mode && mode !== settings.mode) {
+    settings.mode = mode;
+    applySettings(true);
   }
 });
-
-elements.showHint.addEventListener("click", () => {
-  const word = currentWord();
-  currentHadMistake = true;
-  sessionStreak = 0;
-  sessionMistakes.add(word.id);
-  if (hintLevel === 0) {
-    hintLevel = 1;
-    elements.target.textContent = maskedWordText(word.word, hintLevel);
-    elements.pronunciation.textContent = `最初の文字は “${word.word[0]}”`;
-    elements.showHint.textContent = "答えを表示する";
-    setFeedback("最初と最後の文字を表示しました。もう一度考えてみましょう");
-    renderLetterGuide();
-  } else {
-    revealCurrentWord();
-    setFeedback("単語を見て、もう一度タイプしましょう");
-  }
-  renderStats();
-  elements.input.focus();
+category.addEventListener("change", () => {
+  settings.category = category.value;
+  applySettings(true);
+});
+lengthSelect.addEventListener("change", () => {
+  settings.length = Number(lengthSelect.value);
+  applySettings(true);
 });
 
-elements.modeControl.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-mode]");
-  if (!button || button.dataset.mode === settings.mode) return;
-  settings.mode = button.dataset.mode;
-  saveSettings();
-  updateModeButtons();
-  startSession();
-  showToast(settings.mode === "practice" ? "練習モードに切り替えました" : "チャレンジモードに切り替えました");
+menu.addEventListener("click", () => {
+  menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
 });
-
-elements.categorySelect.addEventListener("change", () => {
-  settings.category = elements.categorySelect.value;
-  saveSettings();
-  startSession();
-  showToast(`${elements.categorySelect.selectedOptions[0].textContent}から出題します`);
+document.addEventListener("click", (event) => {
+  if (!options.contains(event.target)) options.open = false;
+  if (!menu.contains(event.target)) menu.setAttribute("aria-expanded", "false");
 });
-
-elements.lengthSelect.addEventListener("change", () => {
-  settings.length = Number(elements.lengthSelect.value);
-  saveSettings();
-  startSession();
-});
-
-elements.reset.addEventListener("click", () => {
-  const confirmed = window.confirm("学習済み単語・連続学習日数など、すべての記録をリセットしますか？");
-  if (!confirmed) return;
-  progressData = { ...initialProgress, mastered: [], activityDates: [], dailyCounts: {} };
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // The in-memory reset above is enough when storage is unavailable.
-  }
-  startSession();
-  showToast("学習記録をリセットしました");
-});
-
-elements.startAgain.addEventListener("click", () => startSession());
-elements.reviewMistakes.addEventListener("click", reviewLastMistakes);
-elements.closeResult.addEventListener("click", () => {
-  elements.resultDialog.close();
-  startSession();
-});
-
-elements.resultDialog.addEventListener("click", (event) => {
-  if (event.target === elements.resultDialog) {
-    elements.resultDialog.close();
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.isComposing || !document.querySelector("#game-screen").hidden) return;
+  if (options.open) {
+    options.open = false;
+    options.querySelector("summary").focus();
+  } else if (menu.getAttribute("aria-expanded") === "true") {
+    closeMenus();
+    menu.focus();
+  } else if (!records.hidden && reset.open) {
+    reset.open = false;
+    reset.querySelector("summary").focus();
+  } else if (!records.hidden) {
+    showView(study);
+  } else if (!result.hidden) {
     startSession();
   }
 });
 
-elements.resultDialog.addEventListener("cancel", (event) => {
-  event.preventDefault();
-  elements.resultDialog.close();
+document.addEventListener("focusin", (event) => {
+  if (!navigation.contains(event.target)) menu.setAttribute("aria-expanded", "false");
+  if (!options.contains(event.target)) options.open = false;
+});
+document.querySelector("#open-records").addEventListener("click", showRecords);
+document.querySelector("#close-records").addEventListener("click", () => showView(study));
+document.querySelector("#cancel-reset").addEventListener("click", () => {
+  reset.open = false;
+  reset.querySelector("summary").focus();
+});
+document.querySelector("#reset-progress").addEventListener("click", () => {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    recordStatus.textContent = "学習記録を消去できませんでした";
+    return;
+  }
+  progressData = loadProgress();
   startSession();
+  showRecords();
+  recordStatus.textContent = "学習記録を消去しました";
 });
+retry.addEventListener("click", () => startSession());
+review.addEventListener("click", () => startSession([...mistakes]));
+document.querySelector("#leave-review").addEventListener("click", () => startSession());
 
-settings.mode = ["practice", "challenge"].includes(settings.mode) ? settings.mode : "practice";
-settings.category = ["all", ...Object.keys(CATEGORY_LABELS)].includes(settings.category)
-  ? settings.category
-  : "all";
-settings.length = [10, 20, 30].includes(Number(settings.length)) ? Number(settings.length) : 10;
-elements.categorySelect.value = settings.category;
-elements.lengthSelect.value = String(settings.length);
-updateModeButtons();
-startSession();
-
-setupSushiGame({
+const closeGame = setupSushiGame({
   words: WORDS,
-  onWordEaten: () => {
-    progressData.totalWords += 1;
-    recordDailyWord();
-    saveProgress();
-    renderStats();
-  },
-  onReviewRequest: (missedWords) => {
-    startSession(missedWords);
-    showToast(`ゲームで逃した${missedWords.length}語を復習します`);
-  },
-  onClose: () => {
-    window.setTimeout(() => elements.input.focus({ preventScroll: true }), 30);
-  },
+  onWordEaten: recordWord,
+  onReviewRequest: startSession,
+  onClose: focusInput,
 });
+window.addEventListener("popstate", () => {
+  closeGame();
+  settings = readSettings(location.search);
+  applySettings();
+});
+applySettings();
