@@ -1,5 +1,11 @@
 import { CATEGORY_LABELS } from "./words.js";
 
+export function isStudyPage(params) {
+  // Old shared study links only specified mode, category and length.
+  return params.get("view") === "study" ||
+    (!params.has("view") && ["mode", "category", "length"].some((key) => params.has(key)));
+}
+
 export function readSettings(search, saved = {}) {
   const params = new URLSearchParams(search);
   const mode = params.get("mode") ?? saved.mode;

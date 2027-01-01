@@ -1,8 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readSettings } from "../src/settings.js";
+import { isStudyPage, readSettings } from "../src/settings.js";
 
 const saved = { mode: "challenge", category: "daily", length: 20 };
+
+test("トップとコースURLは寿司タイピング、以前の学習リンクは単語学習を開く", () => {
+  for (const query of ["", "?course=premium", "?course=casual", "?unknown=1"]) {
+    assert.equal(isStudyPage(new URLSearchParams(query)), false, query);
+  }
+  for (const query of ["?view=study", "?mode=practice", "?mode=challenge", "?category=daily", "?length=30"]) {
+    assert.equal(isStudyPage(new URLSearchParams(query)), true, query);
+  }
+});
 
 test("共有URLの出題設定が端末に保存した設定に優先する", () => {
   assert.deepEqual(readSettings("", saved), saved);

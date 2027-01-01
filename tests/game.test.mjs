@@ -6,6 +6,7 @@ import {
   COURSES,
   PLATE_TIERS,
   courseWords,
+  createCoursePickers,
   createPicker,
   formatYen,
   plateFor,
@@ -26,7 +27,7 @@ test("皿の値段は単語が長いほど高くなる", () => {
   }
 });
 
-test("どのコースでも対象の単語が一巡するまで重複しない", () => {
+test("各コースの練習と本番は、同じ対象語を別々に一巡する", () => {
   for (const course of COURSES) {
     const pool = courseWords(WORDS, course);
     const expected = WORDS.filter(({ word }) => {
@@ -35,11 +36,19 @@ test("どのコースでも対象の単語が一巡するまで重複しない",
       return true;
     });
     assert.ok(pool.length > 0, course.id);
-    const pick = createPicker(pool);
-    const drawn = Array.from({ length: pool.length }, pick);
-    assert.equal(drawn.length, expected.length, course.id);
-    assert.deepEqual(new Set(drawn), new Set(expected));
-    assert.notEqual(pick().id, drawn.at(-1).id);
+    assert.equal(pool.length, expected.length, course.id);
+    const { practice, timed } = createCoursePickers(WORDS, course);
+    assert.notEqual(practice, timed);
+    const rehearsal = [];
+    const game = [];
+    for (let i = 0; i < expected.length; i++) {
+      rehearsal.push(practice());
+      game.push(timed());
+    }
+    assert.deepEqual(new Set(rehearsal), new Set(expected));
+    assert.deepEqual(new Set(game), new Set(expected));
+    assert.notEqual(practice().id, rehearsal.at(-1).id);
+    assert.notEqual(timed().id, game.at(-1).id);
   }
 });
 

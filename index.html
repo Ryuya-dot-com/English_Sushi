@@ -13,25 +13,39 @@
     <div class="app-shell">
       <header class="site-header">
         <a class="brand" href="./" aria-label="TypeBloom B1 ホーム">
-          <span aria-hidden="true">TB</span>TypeBloom B1
+          <span aria-hidden="true">TB</span><b>TypeBloom B1</b>
         </a>
-        <div class="navigation" id="navigation">
-          <button id="menu" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="メニュー">
-            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg>
-          </button>
-          <nav id="site-nav" aria-label="メインメニュー">
-            <button id="open-game" type="button">寿司タイピング</button>
-            <button id="open-records" type="button">学習記録</button>
-          </nav>
-        </div>
+        <nav id="navigation" aria-label="メインメニュー">
+          <button id="open-game" type="button" hidden>寿司タイピング</button>
+          <button id="open-study" type="button">単語学習</button>
+          <button id="open-records" type="button">学習記録</button>
+        </nav>
       </header>
 
       <main class="container">
-        <section id="study-view" aria-label="英単語タイピング">
+        <section id="game-course-view">
+          <h1 tabindex="-1">寿司タイピング</h1>
+          <div class="course-columns" aria-hidden="true">
+            <span>コース</span><span>本番の時間</span><span>目標金額</span>
+          </div>
+          <div id="course-grid" role="radiogroup" aria-label="コース"></div>
+          <div class="actions course-actions">
+            <button id="practice-start" type="button" title="時間制限なし"></button>
+            <button id="timed-start" class="primary-action" type="button">本番を始める</button>
+          </div>
+          <details id="game-rules">
+            <summary>遊び方</summary>
+            <p>英単語を1文字ずつ入力します。練習には時間制限がありません。</p>
+            <p>本番では皿が左端に着く前に入力します。終盤ほど皿が速くなります。</p>
+            <p>ミスなく5皿続けるごとに250円加算。時間内に目標金額に届けばクリアです。</p>
+          </details>
+        </section>
+
+        <section id="study-view" aria-label="単語学習" hidden>
           <div class="toolbar" id="study-options">
             <div id="mode-control" role="group" aria-label="学習モード">
-              <button data-mode="practice" type="button" title="英単語を見て入力" aria-pressed="true">練習</button>
-              <button data-mode="challenge" type="button" title="意味と例文から英単語を思い出して入力" aria-pressed="false">チャレンジ</button>
+              <button data-mode="practice" type="button" title="英単語を見て入力" aria-pressed="true">見て入力</button>
+              <button data-mode="challenge" type="button" title="意味と例文から英単語を思い出して入力" aria-pressed="false">穴埋め</button>
             </div>
             <details id="settings">
               <summary>出題設定</summary>
@@ -47,7 +61,7 @@
           </div>
           <div class="toolbar" id="review-options" hidden>
             <strong>復習</strong>
-            <button type="button" id="leave-review">練習に戻る</button>
+            <button type="button" id="leave-review">単語学習に戻る</button>
           </div>
           <div class="progress-row">
             <span aria-hidden="true"><span id="current-number"></span> / <span id="session-total"></span></span>
@@ -84,7 +98,7 @@
         </section>
 
         <section id="result-view" aria-labelledby="result-title" hidden>
-          <h1 id="result-title" tabindex="-1">練習の結果</h1>
+          <h1 id="result-title" tabindex="-1">単語学習の結果</h1>
           <p class="score-label">一度で正解</p>
           <p class="score"><span id="result-correct"></span> / <span id="result-total"></span></p>
           <section class="review" id="result-mistake-list"></section>
@@ -98,12 +112,12 @@
           </details>
           <div class="actions">
             <button id="review-mistakes" type="button">復習を始める</button>
-            <button id="start-again" type="button">もう一度練習する</button>
+            <button id="start-again" type="button">もう一度学習する</button>
           </div>
         </section>
 
         <section id="records-view" aria-labelledby="records-title" hidden>
-          <button type="button" class="back" id="close-records">練習に戻る</button>
+          <button type="button" class="back" id="close-records">戻る</button>
           <h1 id="records-title" tabindex="-1">学習記録</h1>
           <dl>
             <div><dt>学習済みの英単語</dt><dd id="learned-stat"></dd></div>
@@ -126,29 +140,23 @@
 
     <div role="main" class="game-screen" id="game-screen" aria-label="寿司タイピング" hidden>
       <div class="container">
-        <button class="back" id="game-back" type="button">練習に戻る</button>
-        <section id="game-course-view">
-          <h2 tabindex="-1">コースを選ぶ</h2>
-          <p class="course-goal">目標金額</p>
-          <div id="course-grid"></div>
-          <details id="game-rules">
-            <summary>遊び方</summary>
-            <p>皿が左端に着く前に入力します。終盤ほど皿が速くなります。</p>
-            <p>ミスなく5皿続けるごとに250円加算。時間内に目標金額に届けばクリアです。</p>
-          </details>
-        </section>
-
+        <div class="toolbar">
+          <button class="back" id="game-back" type="button">コースに戻る</button>
+          <span id="game-mode"></span>
+        </div>
         <section class="game-play-view" id="game-play-view" aria-label="タイピング中" hidden>
           <div class="game-hud">
-            <div class="course-time">残り時間<strong><span id="game-time"></span>秒</strong></div>
-            <div>目標金額<strong id="game-goal"></strong></div>
-            <div>合計金額<strong id="game-yen"></strong></div>
+            <div class="untimed-only">進み具合<strong id="game-position"></strong></div>
+            <div class="untimed-only">ミス<strong id="game-misses"></strong></div>
+            <div class="timed-only course-time">残り時間<strong><span id="game-time"></span>秒</strong></div>
+            <div class="timed-only">目標金額<strong id="game-goal"></strong></div>
+            <div class="timed-only">合計金額<strong id="game-yen"></strong></div>
             <div>連続正解<strong id="game-combo"></strong></div>
           </div>
           <progress id="game-time-bar" value="1" aria-hidden="true"></progress>
           <div class="sushi-lane" id="sushi-lane">
             <div class="sushi-plate" id="sushi-plate" aria-hidden="true" hidden>
-              <span id="plate-emoji"></span><span class="plate-dish"></span><span id="plate-price"></span>
+              <span id="plate-emoji"></span><span class="plate-dish"></span><span class="timed-only" id="plate-price"></span>
             </div>
             <progress id="plate-time-bar" value="0" aria-label="皿の残り時間"></progress>
           </div>
@@ -158,7 +166,7 @@
           <p id="game-ime-note" role="status" hidden>半角英字に切り替えてください</p>
           <div id="game-countdown" hidden><span id="game-countdown-number"></span></div>
           <input id="game-key-input" type="text" lang="en" inputmode="text" autocomplete="off" autocapitalize="none"
-            autocorrect="off" spellcheck="false" aria-label="流れている英単語" aria-describedby="game-letters" />
+            autocorrect="off" spellcheck="false" aria-label="英単語" aria-describedby="game-letters" />
         </section>
 
         <section id="game-result-view" hidden>
@@ -166,14 +174,14 @@
           <p class="score" id="game-result-summary"></p>
           <p id="game-result-best" hidden>自己ベスト更新</p>
           <div class="game-total">
-            <span>取った皿 <strong id="game-result-plates"></strong>皿</span>
+            <span class="timed-only">取った皿 <strong id="game-result-plates"></strong>皿</span>
             <span>ミス <strong id="game-result-miss"></strong>回</span>
           </div>
           <section class="review" id="game-missed-list"></section>
           <div class="actions">
             <button id="game-review-missed" type="button">復習を始める</button>
-            <button id="game-retry" type="button">同じコースで遊ぶ</button>
-            <button id="game-change-course" type="button">コースを選び直す</button>
+            <button id="game-start-timed" class="untimed-only" type="button">本番を始める</button>
+            <button id="game-retry" type="button">もう一度練習する</button>
           </div>
         </section>
       </div>
