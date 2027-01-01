@@ -62,10 +62,9 @@ function secondsLeft(ms) {
 }
 
 export function courseWords(words, course) {
-  const filtered = words.filter(
+  return words.filter(
     (entry) => entry.word.length >= course.minLength && entry.word.length <= course.maxLength,
   );
-  return filtered.length >= 8 ? filtered : [...words];
 }
 
 export function createPicker(pool, random = Math.random) {
@@ -118,8 +117,6 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     plateEmoji: document.querySelector("#plate-emoji"),
     platePrice: document.querySelector("#plate-price"),
     plateBar: document.querySelector("#plate-time-bar"),
-    plateTime: document.querySelector("#plate-time"),
-    plateClock: document.querySelector("#plate-clock"),
     feedback: document.querySelector("#plate-feedback"),
     letters: document.querySelector("#game-letters"),
     meaning: document.querySelector("#game-meaning"),
@@ -141,6 +138,8 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
   if (!el.screen || !el.open) return;
 
   const records = { best: { ...load(RECORDS_KEY).best } };
+  // Keep drawing from the same shuffled deck on retries.
+  const pickers = new Map(COURSES.map((course) => [course, createPicker(courseWords(words, course))]));
   let state = "idle"; // idle | countdown | playing | over
   let run = null;
   let laneWidth = 0;
@@ -225,11 +224,10 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
 
   function resetHud(course) {
     el.time.textContent = course.seconds.toFixed(1);
-    el.timeBar.style.width = "100%";
+    el.timeBar.value = 1;
     el.playView.classList.remove("is-low", "is-urgent");
-    el.plateClock.hidden = true;
     el.feedback.textContent = "";
-    el.plateBar.style.transform = "scaleX(0)";
+    el.plateBar.value = 0;
     el.goal.textContent = formatYen(course.price);
     el.yen.textContent = formatYen(0);
     updateCombo();
@@ -242,7 +240,7 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     cleanupRun();
     run = {
       course,
-      picker: createPicker(courseWords(words, course)),
+      picker: pickers.get(course),
       eaten: 0,
       plates: 0,
       miss: 0,
@@ -293,7 +291,6 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     run.travel = plateTravelMs(entry.word, run.course, elapsed);
     run.plateEnd = now + run.travel;
     el.feedback.textContent = "";
-    el.plateClock.hidden = false;
 
     const tier = plateFor(entry.word);
     el.plate.className = `sushi-plate is-${tier.tier}`;
@@ -324,9 +321,7 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     const remaining = Math.min(run.plateEnd, run.endAt) - now;
     const fraction = Math.min(1, remaining / run.travel);
     el.plate.style.translate = `${(laneWidth - plateWidth) * fraction}px`;
-    el.plateBar.style.transform = `scaleX(${fraction})`;
-    const seconds = secondsLeft(remaining);
-    if (el.plateTime.textContent !== seconds) el.plateTime.textContent = seconds;
+    el.plateBar.value = fraction;
     el.playView.classList.toggle("is-urgent", remaining <= PLATE_WARNING_MS);
   }
 
@@ -349,7 +344,7 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
     const seconds = secondsLeft(remain);
     if (el.time.textContent !== seconds) {
       el.time.textContent = seconds;
-      el.timeBar.style.width = `${remain / (run.course.seconds * 1000) * 100}%`;
+      el.timeBar.value = remain / (run.course.seconds * 1000);
       el.playView.classList.toggle("is-low", remain <= 10000);
     }
     if (run.word) renderPlate(now);
@@ -363,10 +358,9 @@ export function setupSushiGame({ words, onWordEaten, onReviewRequest, onClose } 
   function endPlate(message, taken) {
     run.word = null;
     updateCombo();
-    el.plateClock.hidden = true;
     el.feedback.textContent = message;
     el.feedback.classList.toggle("is-lost", !taken);
-    el.plateBar.style.transform = "scaleX(0)";
+    el.plateBar.value = 0;
     el.plate.classList.toggle("is-eaten", taken);
     el.plate.hidden = !taken;
     after(340, () => {

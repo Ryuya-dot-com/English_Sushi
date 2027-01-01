@@ -26,14 +26,20 @@ test("皿の値段は単語が長いほど高くなる", () => {
   }
 });
 
-test("全コースに十分な出題プールがあり、長さ制限を守る", () => {
+test("どのコースでも対象の単語が一巡するまで重複しない", () => {
   for (const course of COURSES) {
     const pool = courseWords(WORDS, course);
-    assert.ok(pool.length >= 8, course.id);
-    for (const entry of pool) {
-      assert.ok(entry.word.length >= course.minLength, `${course.id}: ${entry.word}`);
-      assert.ok(entry.word.length <= course.maxLength, `${course.id}: ${entry.word}`);
-    }
+    const expected = WORDS.filter(({ word }) => {
+      if (course.id === "casual") return word.length <= 7;
+      if (course.id === "premium") return word.length >= 8;
+      return true;
+    });
+    assert.ok(pool.length > 0, course.id);
+    const pick = createPicker(pool);
+    const drawn = Array.from({ length: pool.length }, pick);
+    assert.equal(drawn.length, expected.length, course.id);
+    assert.deepEqual(new Set(drawn), new Set(expected));
+    assert.notEqual(pick().id, drawn.at(-1).id);
   }
 });
 
