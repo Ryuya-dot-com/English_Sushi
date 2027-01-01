@@ -145,17 +145,14 @@
             <div>合計金額<strong id="game-yen"></strong></div>
             <div>連続正解<strong id="game-combo"></strong></div>
           </div>
-          <div class="track"><i id="game-time-bar"></i></div>
-          <div class="sushi-lane" id="sushi-lane" aria-hidden="true">
-            <div class="sushi-plate" id="sushi-plate" hidden>
+          <progress id="game-time-bar" value="1" aria-hidden="true"></progress>
+          <div class="sushi-lane" id="sushi-lane">
+            <div class="sushi-plate" id="sushi-plate" aria-hidden="true" hidden>
               <span id="plate-emoji"></span><span class="plate-dish"></span><span id="plate-price"></span>
             </div>
-            <div class="track"><i id="plate-time-bar"></i></div>
+            <progress id="plate-time-bar" value="0" aria-label="皿の残り時間"></progress>
           </div>
-          <div class="plate-status">
-            <span id="plate-clock" role="timer" aria-label="皿の残り時間" hidden><strong id="plate-time"></strong>秒</span>
-            <span id="plate-feedback" role="status"></span>
-          </div>
+          <p id="plate-feedback" role="status"></p>
           <div id="game-letters" lang="en"></div>
           <p id="game-meaning"></p>
           <p id="game-ime-note" role="status" hidden>半角英字に切り替えてください</p>

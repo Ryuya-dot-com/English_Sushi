@@ -145,7 +145,7 @@ function renderPrompt() {
   document.querySelector("#pronunciation").textContent = hidden ? "" : entry.phonetic;
   document.querySelector("#word-meaning").textContent = hidden ? "" : entry.meaning;
   document.querySelector("#word-example").textContent = hidden
-    ? entry.example.replace(new RegExp(word, "i"), blank)
+    ? entry.example.replace(new RegExp(`\\b${word}\\b`, "i"), blank)
     : entry.example;
   hint.hidden = !hidden;
   hint.textContent = hintLevel ? "答えを見る" : "最初と最後の文字を見る";

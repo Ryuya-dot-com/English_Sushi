@@ -145,7 +145,7 @@ select { padding: 6px 8px; font-size: 16px; min-height: 44px; margin-top: 6px; f
   font-weight: 600;
 }
 .progress-row > span { flex: none; min-width: 54px; }
-progress, .track {
+progress {
   appearance: none;
   display: block;
   width: 100%;
@@ -271,16 +271,15 @@ body.is-game-open { overflow: hidden; }
 .game-play-view { position: relative; text-align: center; margin-top: clamp(20px, 6svh, 70px); }
 .game-hud { display: grid; grid-template-columns: 1fr 1.15fr 1.15fr 1fr; font-size: clamp(12px, 2.5vw, 15px); }
 .game-hud strong { display: block; color: var(--ink); font-size: clamp(15px, 3.8vw, 24px); }
-.game-hud + .track { margin-top: 18px; height: 4px; }
-.track i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+#game-time-bar { margin-top: 18px; height: 4px; }
 .is-low .course-time, .is-low .course-time strong { color: var(--error); }
-.is-low #game-time-bar, .is-urgent #plate-time-bar { background: var(--error); }
+.is-low #game-time-bar, .is-urgent #plate-time-bar { --accent: var(--error); }
 .sushi-lane {
   position: relative;
   height: clamp(115px, 23svh, 184px);
   overflow: hidden;
 }
-.sushi-lane .track {
+#plate-time-bar {
   position: absolute;
   inset: auto 0 0;
   height: 7px;
@@ -301,18 +300,14 @@ body.is-game-open { overflow: hidden; }
 .is-gold .plate-dish { border-color: #b18c2a; }
 #plate-price { margin-top: 6px; font-weight: 600; }
 .is-eaten { opacity: 0; transform: translateY(-20px); transition: opacity .22s, transform .22s; }
-.plate-status {
-  display: grid;
-  place-items: center;
-  margin-top: clamp(10px, 2.5svh, 22px);
-  height: 44px;
+#plate-feedback {
+  margin-top: 8px;
+  min-height: 1.5em;
+  font-size: 22px;
   color: var(--accent);
   font-weight: 600;
 }
-.plate-status > span { grid-area: 1 / 1; }
-#plate-time { font-size: 28px; margin-right: 2px; }
-#plate-feedback { font-size: 22px; }
-.is-urgent #plate-clock, #plate-feedback.is-lost { color: var(--error); }
+#plate-feedback.is-lost { color: var(--error); }
 #game-letters {
   margin-top: clamp(4px, 1.5svh, 16px);
   font: clamp(38px, 11vw, 76px)/1.3 var(--english);
@@ -404,8 +399,7 @@ body.is-game-open { overflow: hidden; }
   .challenge #word-example { margin-block: 10px; }
   .game-play-view { margin-top: 8px; }
   .sushi-lane { height: 99px; }
-  .plate-status { margin-top: 4px; height: 34px; font-size: 14px; }
-  #plate-time { font-size: 22px; }
+  #plate-feedback { margin-top: 4px; font-size: 18px; }
   #game-letters { margin-top: 0; font-size: clamp(32px, 10vw, 56px); }
   #game-meaning { margin-top: 10px; }
 }
@@ -413,7 +407,7 @@ body.is-game-open { overflow: hidden; }
   .game-play-view { margin-top: 0; }
   .game-hud { font-size: 12px; }
   .game-hud strong { font-size: 16px; }
-  .game-hud + .track { margin-top: 6px; }
+  #game-time-bar { margin-top: 6px; }
   .sushi-lane { height: 78px; }
   .sushi-plate { bottom: 10px; }
   #plate-emoji { font-size: 32px; }
